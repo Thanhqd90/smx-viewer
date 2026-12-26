@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   deriveAssistEvents,
   getAssistEventsBetween,
+  getAssistTickDelay,
   getCrossedAssistEvents,
 } from "../lib/smx/assistTick";
 import { parseTiming } from "../lib/smx/timing";
@@ -73,5 +74,12 @@ describe("assist tick scheduling", () => {
 
     expect(getCrossedAssistEvents(events, 20, 2)).toEqual([]);
     expect(getCrossedAssistEvents(events, 7, 7)).toEqual([]);
+  });
+
+  it("converts song time to real time at other playback rates", () => {
+    expect(getAssistTickDelay(7.03, 7, 1)).toBeCloseTo(0.03);
+    expect(getAssistTickDelay(7.03, 7, 0.5)).toBeCloseTo(0.06);
+    expect(getAssistTickDelay(7.03, 7, 1.5)).toBeCloseTo(0.02);
+    expect(getAssistTickDelay(6.9, 7, 0.5)).toBe(0);
   });
 });

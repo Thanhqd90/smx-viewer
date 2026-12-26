@@ -8,6 +8,7 @@ import {
   AssistTickPlayer,
   deriveAssistEvents,
   getAssistEventsBetween,
+  getAssistTickDelay,
   ASSIST_SCHEDULE_LOOKAHEAD_SECONDS,
 } from "@/lib/smx/assistTick";
 import {
@@ -36,6 +37,7 @@ import {
   PLAYBACK_RATES,
   parseStoredPlaybackRate,
 } from "@/lib/smx/preferences";
+import { renderStepchartImage } from "@/lib/smx/renderStepchartImage";
 import { secondsToBeat } from "@/lib/smx/timing";
 import type { PlayableSMXChart } from "@/lib/smx/types";
 
@@ -68,6 +70,7 @@ function closeAssistTickPlayer(playerRef: {
 export default function EditViewer({ displayId }: EditViewerProps) {
   const [chart, setChart] = useState<PlayableSMXChart | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [playerError, setPlayerError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -84,7 +87,9 @@ export default function EditViewer({ displayId }: EditViewerProps) {
     DEFAULT_VIEWER_OFFSET_MS,
   );
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const assistEventsRef = useRef<ReturnType<typeof deriveAssistEvents>>([]);
   const previousAudioTimeRef = useRef(0);
   const assistScheduledUntilRef = useRef(0);
@@ -253,7 +258,9 @@ export default function EditViewer({ displayId }: EditViewerProps) {
 
         if (player) {
           for (const event of scheduledEvents) {
-            player.play(event.timeSeconds - time);
+            player.play(
+              getAssistTickDelay(event.timeSeconds, time, audio.playbackRate),
+            );
           }
         }
 
@@ -358,9 +365,14 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       return;
     }
 
-    setError(null);
-    void audio.play().catch(() => {
-      setError("Audio could not be played.");
+    setPlayerError(null);
+    void audio.play().catch((playError: unknown) => {
+      // Pausing before playback has started rejects play(); that isn't a failure.
+      if (playError instanceof DOMException && playError.name === "AbortError") {
+        return;
+      }
+
+      setPlayerError("Audio could not be played. Try again.");
     });
   };
 
@@ -450,6 +462,37 @@ export default function EditViewer({ displayId }: EditViewerProps) {
     }
   };
 
+  const handleDownloadImage = async () => {
+    if (!chart || isGeneratingImage) {
+      return;
+    }
+
+    setPlayerError(null);
+    setIsGeneratingImage(true);
+
+    try {
+      const canvas = await renderStepchartImage(chart);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/png"),
+      );
+
+      if (!blob) {
+        throw new Error("Could not generate the chart image.");
+      }
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${chart.displayId}.png`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setPlayerError("The chart image could not be generated. Try again.");
+    } finally {
+      setIsGeneratingImage(false);
+    }
+  };
+
   const handleAssistTickToggle = () => {
     const nextEnabled = !assistTickEnabled;
 
@@ -476,16 +519,69 @@ export default function EditViewer({ displayId }: EditViewerProps) {
     );
   };
 
+  // Clicking a control leaves it focused, which would swallow the player
+  // shortcuts. Release focus after pointer use only, so tabbing still works.
+  useEffect(() => {
+    let usedPointer = false;
+
+    const releaseFocus = (selector: string) => {
+      const active = document.activeElement;
+
+      if (
+        active instanceof HTMLElement &&
+        panelRef.current?.contains(active) &&
+        active.matches(selector)
+      ) {
+        active.blur();
+      }
+    };
+    const handlePointerDown = () => {
+      usedPointer = true;
+    };
+    const handleKeyDown = () => {
+      usedPointer = false;
+    };
+    const handlePointerUp = () => {
+      releaseFocus('button, summary, input[type="range"]');
+    };
+    const handleChange = () => {
+      if (usedPointer) {
+        releaseFocus("select");
+      }
+    };
+
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("change", handleChange);
+
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("change", handleChange);
+    };
+  }, []);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const audio = audioRef.current;
-      const targetTag = (event.target as HTMLElement | null)?.tagName;
+      const target = event.target as HTMLElement | null;
+      const targetTag = target?.tagName;
+      // A focused slider only needs its own navigation keys.
+      const isSliderShortcut =
+        target instanceof HTMLInputElement &&
+        target.type === "range" &&
+        [" ", "m", "M"].includes(event.key);
 
       if (
         !audio ||
         !chart ||
         (targetTag &&
-          ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(targetTag))
+          !isSliderShortcut &&
+          ["INPUT", "SELECT", "TEXTAREA", "BUTTON", "SUMMARY"].includes(
+            targetTag,
+          ))
       ) {
         return;
       }
@@ -611,19 +707,36 @@ export default function EditViewer({ displayId }: EditViewerProps) {
           </div>
         </dl>
       </header>
-      <section className="chart-panel" aria-label="Static chart preview">
+      <section
+        ref={panelRef}
+        className="chart-panel"
+        aria-label="Chart player"
+      >
         <div className="viewer-controls">
-          <button type="button" onClick={handlePlay} disabled={isPlaying}>
-            Play
-          </button>
-          <button type="button" onClick={handlePause} disabled={!isPlaying}>
-            Pause
+          <button
+            type="button"
+            className="play-toggle"
+            onClick={isPlaying ? handlePause : handlePlay}
+          >
+            {isPlaying ? "Pause" : "Play"}
           </button>
           <span aria-live="polite">{currentTime.toFixed(2)} s</span>
           <span className="measure-beat-counter" aria-live="polite">
             Measure {measureBeat.measure} · Beat {measureBeat.beatInMeasure}
           </span>
+          <button
+            type="button"
+            onClick={handleDownloadImage}
+            disabled={isGeneratingImage}
+          >
+            {isGeneratingImage ? "Generating…" : "Download chart image"}
+          </button>
         </div>
+        {playerError && (
+          <p className="player-error" role="alert">
+            {playerError}
+          </p>
+        )}
         <div className="timeline-control">
           <input
             aria-label="Seek through chart"
@@ -690,53 +803,58 @@ export default function EditViewer({ displayId }: EditViewerProps) {
           <button type="button" onClick={handleAssistTickToggle}>
             Assist Tick: {assistTickEnabled ? "On" : "Off"}
           </button>
-          <label>
-            Assist Volume
-            <input
-              aria-label="Assist Tick volume"
-              type="range"
-              min="0"
-              max="1"
-              step="0.01"
-              value={assistTickVolume}
-              onChange={handleAssistTickVolumeChange}
-            />
-            <span>{Math.round(assistTickVolume * 100)}%</span>
-          </label>
-          <div className="sync-offset-control">
-            <span>Sync Offset</span>
-            <button
-              type="button"
-              onClick={() => handleViewerOffsetChange(viewerOffsetMs - 10)}
-            >
-              -10 ms
-            </button>
-            <output>{viewerOffsetMs} ms</output>
-            <button
-              type="button"
-              onClick={() => handleViewerOffsetChange(viewerOffsetMs + 10)}
-            >
-              +10 ms
-            </button>
-            <input
-              aria-label="Sync offset"
-              type="range"
-              min="-250"
-              max="250"
-              step="1"
-              value={viewerOffsetMs}
-              onChange={(event) =>
-                handleViewerOffsetChange(Number(event.target.value))
-              }
-            />
-            <button
-              type="button"
-              onClick={() => handleViewerOffsetChange(DEFAULT_VIEWER_OFFSET_MS)}
-            >
-              Reset
-            </button>
-          </div>
         </div>
+        <details className="advanced-settings">
+          <summary>Settings</summary>
+          <div className="preference-controls">
+            <label>
+              Assist Volume
+              <input
+                aria-label="Assist Tick volume"
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                value={assistTickVolume}
+                onChange={handleAssistTickVolumeChange}
+              />
+              <span>{Math.round(assistTickVolume * 100)}%</span>
+            </label>
+            <div className="sync-offset-control">
+              <span>Sync Offset</span>
+              <button
+                type="button"
+                onClick={() => handleViewerOffsetChange(viewerOffsetMs - 10)}
+              >
+                -10 ms
+              </button>
+              <output>{viewerOffsetMs} ms</output>
+              <button
+                type="button"
+                onClick={() => handleViewerOffsetChange(viewerOffsetMs + 10)}
+              >
+                +10 ms
+              </button>
+              <input
+                aria-label="Sync offset"
+                type="range"
+                min="-250"
+                max="250"
+                step="1"
+                value={viewerOffsetMs}
+                onChange={(event) =>
+                  handleViewerOffsetChange(Number(event.target.value))
+                }
+              />
+              <button
+                type="button"
+                onClick={() => handleViewerOffsetChange(DEFAULT_VIEWER_OFFSET_MS)}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        </details>
         <audio ref={audioRef} src={chart.audioUrl} preload="auto" />
         <ChartCanvas
           chart={chart}

@@ -513,6 +513,35 @@ body {
   padding: 5px 8px;
 }
 
+.play-toggle {
+  min-width: 86px;
+}
+
+.player-error {
+  color: #ff9d9d;
+  margin: 0 0 14px;
+}
+
+.advanced-settings {
+  margin-bottom: 14px;
+}
+
+.advanced-settings summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  width: fit-content;
+}
+
+.advanced-settings summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.advanced-settings .preference-controls {
+  margin: 12px 0 0;
+}
+
 .chart-panel audio {
   display: none;
 }

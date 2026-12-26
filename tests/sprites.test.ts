@@ -28,22 +28,25 @@ describe("SMX sprite mapping", () => {
   });
 
   it("uses directional and center columns without cropping padding", () => {
-    expect(getNoteHeadSprite(0, "single", "8th")).toEqual({
+    expect(getNoteHeadSprite(0, "8th")).toEqual({
       region: { x: 0, y: SPRITE_CELL_SIZE, width: 128, height: 128 },
       rotationDegrees: -90,
     });
-    expect(getNoteHeadSprite(2, "single", "8th")).toEqual({
+    expect(getNoteHeadSprite(2, "8th")).toEqual({
       region: { x: 128, y: SPRITE_CELL_SIZE, width: 128, height: 128 },
       rotationDegrees: 0,
     });
   });
 
-  it("repeats the Single mapping for Full and leaves Dual unmapped", () => {
-    expect(getNoteHeadSprite(7, "full", "4th")).toEqual({
+  it("repeats the Single mapping for every 5-track group, covering Full and Dual", () => {
+    expect(getNoteHeadSprite(7, "4th")).toEqual({
       region: { x: 128, y: 0, width: 128, height: 128 },
       rotationDegrees: 0,
     });
-    expect(getNoteHeadSprite(0, "dual", "4th")).toBeNull();
+    expect(getNoteHeadSprite(5, "4th")).toEqual({
+      region: { x: 0, y: 0, width: 128, height: 128 },
+      rotationDegrees: -90,
+    });
   });
 
   it("maps the mine icon to column 3, row 0", () => {

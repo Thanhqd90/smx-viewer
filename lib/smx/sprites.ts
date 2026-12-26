@@ -1,5 +1,4 @@
 import type { BeatQuantization } from "./rendering";
-import type { SMXMode } from "./types";
 
 export const SPRITE_CELL_SIZE = 128;
 
@@ -119,14 +118,9 @@ export function getLiftTailSprite(quantization: BeatQuantization): LaneSprite {
 
 export function getNoteHeadSprite(
   track: number,
-  mode: SMXMode,
   quantization: BeatQuantization,
 ): LaneSprite | null {
-  if (mode === "dual") {
-    return null;
-  }
-
-  const singleTrack = mode === "full" ? track % 5 : track;
+  const singleTrack = track % 5;
   const rotationDegrees = getSingleLaneRotation(singleTrack);
 
   if (rotationDegrees === null) {

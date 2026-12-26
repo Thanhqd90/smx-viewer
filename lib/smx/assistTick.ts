@@ -69,6 +69,15 @@ export function getAssistEventsBetween(
   );
 }
 
+// Event times are in song time, but Web Audio schedules in real time.
+export function getAssistTickDelay(
+  eventTime: number,
+  currentTime: number,
+  playbackRate: number,
+): number {
+  return Math.max(0, eventTime - currentTime) / playbackRate;
+}
+
 export class AssistTickPlayer {
   private context: AudioContext | null = null;
   private gain: GainNode | null = null;

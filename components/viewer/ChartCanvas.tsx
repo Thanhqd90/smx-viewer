@@ -3,6 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  drawLiftTail,
+  drawMine,
+  drawNoteHead,
+  drawObstacleBody,
+} from "@/lib/smx/noteDrawing";
+import {
   beatToY,
   getHoldGeometry,
   getLaneGeometry,
@@ -14,9 +20,6 @@ import {
 } from "@/lib/smx/rendering";
 import {
   getLiftBodyRegion,
-  getLiftTailSprite,
-  getMineSprite,
-  getNoteHeadSprite,
   getPitBodyRegion,
   getRollBodyRegion,
   SMX_ARROW_SHEET,
@@ -167,6 +170,7 @@ export default function ChartCanvas({
           context.fill();
           drawNoteHead(
             context,
+            spriteSheet,
             noteSize,
             centerX,
             startY,
@@ -175,7 +179,7 @@ export default function ChartCanvas({
             noteColor,
           );
         } else if (note.type === "mine") {
-          drawMine(context, noteSize, centerX, startY);
+          drawMine(context, spriteSheet, noteSize, centerX, startY);
         } else if (note.type === "pit" && note.endBeat !== undefined) {
           const endY = beatToY(
             note.endBeat,
@@ -187,13 +191,14 @@ export default function ChartCanvas({
 
           drawObstacleBody(
             context,
+            spriteSheet,
             getPitBodyRegion(),
             centerX,
             holdGeometry.top,
             noteSize,
             holdGeometry.bodyHeight,
           );
-          drawMine(context, noteSize, centerX, startY);
+          drawMine(context, spriteSheet, noteSize, centerX, startY);
         } else if (note.type === "roll" && note.endBeat !== undefined) {
           const endY = beatToY(
             note.endBeat,
@@ -205,6 +210,7 @@ export default function ChartCanvas({
 
           drawObstacleBody(
             context,
+            spriteSheet,
             getRollBodyRegion(),
             centerX,
             holdGeometry.top,
@@ -213,6 +219,7 @@ export default function ChartCanvas({
           );
           drawNoteHead(
             context,
+            spriteSheet,
             noteSize,
             centerX,
             startY,
@@ -258,6 +265,7 @@ export default function ChartCanvas({
 
           drawObstacleBody(
             context,
+            spriteSheet,
             getLiftBodyRegion(),
             centerX,
             holdGeometry.top,
@@ -266,6 +274,7 @@ export default function ChartCanvas({
           );
           drawNoteHead(
             context,
+            spriteSheet,
             noteSize,
             centerX,
             startY,
@@ -273,10 +282,18 @@ export default function ChartCanvas({
             quantization,
             noteColor,
           );
-          drawLiftTail(context, noteSize, centerX, holdGeometry.tailY, quantization);
+          drawLiftTail(
+            context,
+            spriteSheet,
+            noteSize,
+            centerX,
+            holdGeometry.tailY,
+            quantization,
+          );
         } else {
           drawNoteHead(
             context,
+            spriteSheet,
             noteSize,
             centerX,
             startY,
@@ -286,126 +303,6 @@ export default function ChartCanvas({
           );
         }
       }
-    };
-
-    const drawNoteHead = (
-      context: CanvasRenderingContext2D,
-      size: number,
-      centerX: number,
-      centerY: number,
-      track: number,
-      quantization: ReturnType<typeof getBeatQuantization>,
-      fallbackColor: string,
-    ) => {
-      const sprite = getNoteHeadSprite(track, chart.mode, quantization);
-
-      if (!spriteSheet || !sprite) {
-        context.fillStyle = fallbackColor;
-        context.fillRect(centerX - size / 2, centerY - 7, size, 14);
-        return;
-      }
-
-      context.save();
-      context.translate(centerX, centerY);
-      context.rotate((sprite.rotationDegrees * Math.PI) / 180);
-      context.drawImage(
-        spriteSheet,
-        sprite.region.x,
-        sprite.region.y,
-        sprite.region.width,
-        sprite.region.height,
-        -size / 2,
-        -size / 2,
-        size,
-        size,
-      );
-      context.restore();
-    };
-
-    const drawMine = (
-      context: CanvasRenderingContext2D,
-      size: number,
-      centerX: number,
-      centerY: number,
-    ) => {
-      const sprite = getMineSprite();
-
-      if (!spriteSheet) {
-        context.beginPath();
-        context.fillStyle = "#e63946";
-        context.arc(centerX, centerY, size / 2, 0, Math.PI * 2);
-        context.fill();
-        return;
-      }
-
-      context.drawImage(
-        spriteSheet,
-        sprite.region.x,
-        sprite.region.y,
-        sprite.region.width,
-        sprite.region.height,
-        centerX - size / 2,
-        centerY - size / 2,
-        size,
-        size,
-      );
-    };
-
-    const drawLiftTail = (
-      context: CanvasRenderingContext2D,
-      size: number,
-      centerX: number,
-      centerY: number,
-      quantization: ReturnType<typeof getBeatQuantization>,
-    ) => {
-      const sprite = getLiftTailSprite(quantization);
-
-      if (!spriteSheet) {
-        context.fillStyle = QUANTIZATION_COLORS[quantization];
-        context.fillRect(centerX - size / 2, centerY - 7, size, 14);
-        return;
-      }
-
-      context.drawImage(
-        spriteSheet,
-        sprite.region.x,
-        sprite.region.y,
-        sprite.region.width,
-        sprite.region.height,
-        centerX - size / 2,
-        centerY - size / 2,
-        size,
-        size,
-      );
-    };
-
-    const drawObstacleBody = (
-      context: CanvasRenderingContext2D,
-      region: { x: number; y: number; width: number; height: number },
-      centerX: number,
-      top: number,
-      size: number,
-      bodyHeight: number,
-    ) => {
-      const bodyWidth = size * 0.36;
-
-      if (!spriteSheet) {
-        context.fillStyle = "#e63946";
-        context.fillRect(centerX - bodyWidth / 2, top, bodyWidth, bodyHeight);
-        return;
-      }
-
-      context.drawImage(
-        spriteSheet,
-        region.x,
-        region.y,
-        region.width,
-        region.height,
-        centerX - bodyWidth / 2,
-        top,
-        bodyWidth,
-        bodyHeight,
-      );
     };
 
     draw();

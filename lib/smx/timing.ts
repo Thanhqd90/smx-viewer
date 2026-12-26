@@ -85,7 +85,7 @@ export function parseTiming(metadata: RawSMXTimingMetadata): SMXTiming {
   };
 }
 
-function bpmAtBeat(beat: number, bpms: BPMChange[]): number {
+export function bpmAtBeat(beat: number, bpms: BPMChange[]): number {
   let bpm = bpms[0].bpm;
 
   for (const change of bpms) {
@@ -133,6 +133,23 @@ function stopSecondsThroughBeat(beat: number, timing: SMXTiming): number {
   return timing.stops
     .filter((stop) => stop.beat <= beat)
     .reduce((total, stop) => total + stop.durationSeconds, 0);
+}
+
+export function getBpmRange(timing: SMXTiming): { min: number; max: number } {
+  const values = timing.bpms.map((change) => change.bpm);
+
+  return {
+    min: Math.min(...values),
+    max: Math.max(...values),
+  };
+}
+
+export function formatBpmRange(timing: SMXTiming): string {
+  const { min, max } = getBpmRange(timing);
+
+  return min === max
+    ? `${Math.round(min)} BPM`
+    : `${Math.round(min)} – ${Math.round(max)} BPM`;
 }
 
 export function beatToSeconds(beat: number, timing: SMXTiming): number {
