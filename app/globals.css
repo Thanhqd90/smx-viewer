@@ -439,10 +439,53 @@ body {
   margin-bottom: 14px;
 }
 
-.timeline-control input {
-  accent-color: var(--accent);
+.timeline-track {
   flex: 1;
   min-width: 0;
+}
+
+.timeline-control input {
+  accent-color: var(--accent);
+  display: block;
+  width: 100%;
+}
+
+/* Inset by half the slider thumb so the band lines up with its centre. */
+.timeline-loop {
+  height: 4px;
+  margin: 4px 8px 0;
+  position: relative;
+}
+
+.timeline-loop div {
+  background: #7cc7ff;
+  height: 100%;
+  min-width: 2px;
+  position: absolute;
+}
+
+.loop-controls {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.loop-controls button {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--foreground);
+  cursor: pointer;
+  font: inherit;
+  padding: 5px 10px;
+}
+
+.loop-controls button:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .timeline-control span {

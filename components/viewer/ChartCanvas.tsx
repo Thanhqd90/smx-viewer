@@ -30,6 +30,8 @@ interface ChartCanvasProps {
   chart: PlayableSMXChart;
   currentBeat: number;
   pixelsPerBeat: number;
+  loopStartBeat: number | null;
+  loopEndBeat: number | null;
 }
 
 const RECEPTOR_Y = 88;
@@ -38,6 +40,8 @@ export default function ChartCanvas({
   chart,
   currentBeat,
   pixelsPerBeat,
+  loopStartBeat,
+  loopEndBeat,
 }: ChartCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [spriteSheet, setSpriteSheet] = useState<HTMLImageElement | null>(null);
@@ -110,6 +114,29 @@ export default function ChartCanvas({
       context.moveTo(0, RECEPTOR_Y);
       context.lineTo(width, RECEPTOR_Y);
       context.stroke();
+
+      for (const [label, beat] of [
+        ["A", loopStartBeat],
+        ["B", loopEndBeat],
+      ] as const) {
+        if (beat === null) {
+          continue;
+        }
+
+        const y = beatToY(beat, currentBeat, RECEPTOR_Y, pixelsPerBeat);
+
+        context.strokeStyle = "#7cc7ff";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.moveTo(0, y);
+        context.lineTo(width, y);
+        context.stroke();
+        context.fillStyle = "#7cc7ff";
+        context.font = "bold 14px sans-serif";
+        context.textAlign = "left";
+        context.textBaseline = "bottom";
+        context.fillText(label, 8, y - 4);
+      }
 
       for (const note of chart.notes) {
         if (
@@ -311,7 +338,14 @@ export default function ChartCanvas({
     resizeObserver.observe(canvas);
 
     return () => resizeObserver.disconnect();
-  }, [chart, currentBeat, pixelsPerBeat, spriteSheet]);
+  }, [
+    chart,
+    currentBeat,
+    loopEndBeat,
+    loopStartBeat,
+    pixelsPerBeat,
+    spriteSheet,
+  ]);
 
   return (
     <canvas ref={canvasRef} className="chart-canvas" aria-label="SMX chart" />

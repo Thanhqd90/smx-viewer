@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
 import ChartCanvas from "@/components/viewer/ChartCanvas";
@@ -9,8 +9,17 @@ import {
   deriveAssistEvents,
   getAssistEventsBetween,
   getAssistTickDelay,
+  ASSIST_EVENT_EPSILON,
   ASSIST_SCHEDULE_LOOKAHEAD_SECONDS,
 } from "@/lib/smx/assistTick";
+import {
+  EMPTY_LOOP,
+  getLoopRange,
+  setLoopPoint,
+  snapToBeat,
+  type LoopPoints,
+  type LoopRange,
+} from "@/lib/smx/loop";
 import {
   applyViewerOffset,
   formatPlaybackTime,
@@ -49,6 +58,19 @@ interface EditResponse {
   normalized: PlayableSMXChart;
 }
 
+// How late an Assist Tick may still sound, so a note on the loop start isn't lost.
+const LATE_TICK_TOLERANCE_SECONDS = 0.03;
+
+function formatLoopPoint(beat: number | null): string {
+  if (beat === null) {
+    return "not set";
+  }
+
+  const { measure, beatInMeasure } = getMeasureBeat(beat);
+
+  return `${measure}.${beatInMeasure}`;
+}
+
 function ensureAssistTickPlayer(
   playerRef: { current: AssistTickPlayer | null },
   volume: number,
@@ -75,6 +97,7 @@ export default function EditViewer({ displayId }: EditViewerProps) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [currentBeat, setCurrentBeat] = useState(14);
+  const [loop, setLoop] = useState<LoopPoints>(EMPTY_LOOP);
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const [muted, setMuted] = useState(false);
   const [scrollSpeed, setScrollSpeed] = useState(DEFAULT_SCROLL_SPEED);
@@ -91,6 +114,7 @@ export default function EditViewer({ displayId }: EditViewerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const assistEventsRef = useRef<ReturnType<typeof deriveAssistEvents>>([]);
+  const loopRangeRef = useRef<LoopRange | null>(null);
   const previousAudioTimeRef = useRef(0);
   const assistScheduledUntilRef = useRef(0);
   const assistTickEnabledRef = useRef(false);
@@ -220,6 +244,15 @@ export default function EditViewer({ displayId }: EditViewerProps) {
     viewerOffsetMsRef.current = viewerOffsetMs;
   }, [viewerOffsetMs]);
 
+  const loopRange = useMemo(
+    () => (chart ? getLoopRange(loop, chart.timing, duration) : null),
+    [chart, duration, loop],
+  );
+
+  useEffect(() => {
+    loopRangeRef.current = loopRange;
+  }, [loopRange]);
+
   useEffect(() => {
     assistEventsRef.current = chart
       ? deriveAssistEvents(chart.notes, chart.timing)
@@ -244,15 +277,38 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       }
     };
 
+    const wrapLoop = () => {
+      const range = loopRangeRef.current;
+
+      if (!range || audio.seeking || audio.currentTime < range.end) {
+        return;
+      }
+
+      audio.currentTime = range.start;
+      assistTickPlayerRef.current?.stop();
+      assistScheduledUntilRef.current =
+        range.start - LATE_TICK_TOLERANCE_SECONDS;
+    };
+
     const updateFromAudio = () => {
+      wrapLoop();
+
       const time = audio.currentTime;
 
-      if (assistTickEnabledRef.current) {
-        const scheduleUntil = Math.max(assistScheduledUntilRef.current, time);
+      if (assistTickEnabledRef.current && !audio.seeking) {
+        const scheduleUntil = Math.max(
+          assistScheduledUntilRef.current,
+          time - LATE_TICK_TOLERANCE_SECONDS,
+        );
+        const lookahead = Math.min(
+          time + ASSIST_SCHEDULE_LOOKAHEAD_SECONDS,
+          // The note on the loop end belongs to the part after the loop.
+          (loopRangeRef.current?.end ?? Infinity) - 2 * ASSIST_EVENT_EPSILON,
+        );
         const scheduledEvents = getAssistEventsBetween(
           assistEventsRef.current,
           scheduleUntil,
-          time + ASSIST_SCHEDULE_LOOKAHEAD_SECONDS,
+          lookahead,
         );
         const player = assistTickPlayerRef.current;
 
@@ -264,8 +320,7 @@ export default function EditViewer({ displayId }: EditViewerProps) {
           }
         }
 
-        assistScheduledUntilRef.current =
-          time + ASSIST_SCHEDULE_LOOKAHEAD_SECONDS;
+        assistScheduledUntilRef.current = Math.max(scheduleUntil, lookahead);
       }
 
       previousAudioTimeRef.current = time;
@@ -306,11 +361,29 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       setIsPlaying(false);
     };
 
+    const handleEnded = () => {
+      const range = loopRangeRef.current;
+
+      // A loop that runs to the end of the song finishes before it can wrap.
+      if (range && audio.currentTime >= range.end - 0.1) {
+        audio.currentTime = range.start;
+        void audio.play().catch(handlePause);
+        return;
+      }
+
+      handlePause();
+    };
+
     const updateDuration = () => {
       setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
     };
 
     const updateFromMedia = () => {
+      // Animation frames stop in background tabs, so loop from here as well.
+      if (!audio.paused) {
+        wrapLoop();
+      }
+
       const time = audio.currentTime;
       setCurrentTime(time);
       setCurrentBeat(
@@ -323,7 +396,7 @@ export default function EditViewer({ displayId }: EditViewerProps) {
 
     audio.addEventListener("play", handlePlay);
     audio.addEventListener("pause", handlePause);
-    audio.addEventListener("ended", handlePause);
+    audio.addEventListener("ended", handleEnded);
     audio.addEventListener("loadedmetadata", updateDuration);
     audio.addEventListener("durationchange", updateDuration);
     audio.addEventListener("timeupdate", updateFromMedia);
@@ -334,7 +407,7 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       stopFrameLoop();
       audio.removeEventListener("play", handlePlay);
       audio.removeEventListener("pause", handlePause);
-      audio.removeEventListener("ended", handlePause);
+      audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("loadedmetadata", updateDuration);
       audio.removeEventListener("durationchange", updateDuration);
       audio.removeEventListener("timeupdate", updateFromMedia);
@@ -441,6 +514,20 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       );
     },
     [chart, viewerOffsetMs],
+  );
+
+  const handleSetLoopPoint = useCallback(
+    (point: "start" | "end") => {
+      const audio = audioRef.current;
+
+      if (!audio || !chart) {
+        return;
+      }
+
+      const beat = snapToBeat(audio.currentTime, chart.timing);
+      setLoop((current) => setLoopPoint(current, point, beat));
+    },
+    [chart],
   );
 
   const handleSeek = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -572,11 +659,14 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       const isSliderShortcut =
         target instanceof HTMLInputElement &&
         target.type === "range" &&
-        [" ", "m", "M"].includes(event.key);
+        [" ", "m", "a", "b", "c"].includes(event.key.toLowerCase());
 
       if (
         !audio ||
         !chart ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
         (targetTag &&
           !isSliderShortcut &&
           ["INPUT", "SELECT", "TEXTAREA", "BUTTON", "SUMMARY"].includes(
@@ -645,6 +735,24 @@ export default function EditViewer({ displayId }: EditViewerProps) {
           break;
         }
 
+        case "a":
+        case "A": {
+          handleSetLoopPoint("start");
+          break;
+        }
+
+        case "b":
+        case "B": {
+          handleSetLoopPoint("end");
+          break;
+        }
+
+        case "c":
+        case "C": {
+          setLoop(EMPTY_LOOP);
+          break;
+        }
+
         default:
           break;
       }
@@ -653,7 +761,14 @@ export default function EditViewer({ displayId }: EditViewerProps) {
     window.addEventListener("keydown", handleKeyDown);
 
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [chart, scrollSpeed, muted, seekTo, handleMuteToggle]);
+  }, [
+    chart,
+    scrollSpeed,
+    muted,
+    seekTo,
+    handleMuteToggle,
+    handleSetLoopPoint,
+  ]);
 
   if (error) {
     return (
@@ -738,23 +853,55 @@ export default function EditViewer({ displayId }: EditViewerProps) {
           </p>
         )}
         <div className="timeline-control">
-          <input
-            aria-label="Seek through chart"
-            type="range"
-            min="0"
-            max={duration}
-            step="0.01"
-            value={Math.min(currentTime, duration)}
-            disabled={!duration}
-            onChange={handleSeek}
-          />
+          <div className="timeline-track">
+            <input
+              aria-label="Seek through chart"
+              type="range"
+              min="0"
+              max={duration}
+              step="0.01"
+              value={Math.min(currentTime, duration)}
+              disabled={!duration}
+              onChange={handleSeek}
+            />
+            <div className="timeline-loop" aria-hidden="true">
+              {loopRange && (
+                <div
+                  style={{
+                    left: `${(loopRange.start / duration) * 100}%`,
+                    width: `${((loopRange.end - loopRange.start) / duration) * 100}%`,
+                  }}
+                />
+              )}
+            </div>
+          </div>
           <span aria-live="polite">
             {formatPlaybackTime(currentTime)} / {formatPlaybackTime(duration)}
           </span>
         </div>
+        <div className="loop-controls">
+          <button type="button" onClick={() => handleSetLoopPoint("start")}>
+            Set A
+          </button>
+          <button type="button" onClick={() => handleSetLoopPoint("end")}>
+            Set B
+          </button>
+          <button
+            type="button"
+            onClick={() => setLoop(EMPTY_LOOP)}
+            disabled={loop.startBeat === null && loop.endBeat === null}
+          >
+            Clear
+          </button>
+          <span role="status">
+            {loop.startBeat === null && loop.endBeat === null
+              ? "Loop a section: set A at its start and B at its end"
+              : `${loopRange ? "Looping" : "Loop"} A ${formatLoopPoint(loop.startBeat)} → B ${formatLoopPoint(loop.endBeat)} (measure.beat)`}
+          </span>
+        </div>
         <p className="keyboard-shortcuts-hint">
           Space play/pause · ←/→ seek (Shift = 5s) · ↑/↓ scroll speed ·
-          Home/End · M mute
+          Home/End · M mute · A/B set loop · C clear loop
         </p>
         <div className="preference-controls">
           <label>
@@ -860,6 +1007,8 @@ export default function EditViewer({ displayId }: EditViewerProps) {
           chart={chart}
           currentBeat={currentBeat}
           pixelsPerBeat={scrollSpeed}
+          loopStartBeat={loop.startBeat}
+          loopEndBeat={loop.endBeat}
         />
       </section>
     </main>
