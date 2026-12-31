@@ -1,3 +1,4 @@
+import { getLaneWeights, type Lane } from "./rendering";
 import type { SMXTiming } from "./timing";
 import type { PlayableSMXChart } from "./types";
 
@@ -6,7 +7,8 @@ export const BEAT_HEIGHT_PX = 22;
 export const MEASURE_HEIGHT_PX = BEAT_HEIGHT_PX * BEATS_PER_MEASURE;
 export const MEASURES_PER_COLUMN = 8;
 export const COLUMN_HEIGHT_PX = MEASURE_HEIGHT_PX * MEASURES_PER_COLUMN;
-export const LANE_WIDTH_PX = 26;
+// Lanes are one arrow wide, like the player's.
+export const NOTE_SIZE_PX = 22;
 export const TEMPO_BAR_WIDTH_PX = 8;
 export const COLUMN_GAP_PX = 18 + TEMPO_BAR_WIDTH_PX;
 export const ROW_GAP_PX = 36;
@@ -21,6 +23,18 @@ export function getChartMeasureCount(chart: PlayableSMXChart): number {
   );
 
   return Math.max(1, Math.ceil((lastBeat + 0.0001) / BEATS_PER_MEASURE));
+}
+
+// Lane positions within a column, on whole pixels so the edges stay sharp.
+export function getColumnLanes(tracks: number): Lane[] {
+  let position = 0;
+
+  return getLaneWeights(tracks).map((weight) => {
+    const left = Math.round(position);
+
+    position += weight * NOTE_SIZE_PX;
+    return { left, width: Math.round(position) - left };
+  });
 }
 
 export interface ColumnRange {
@@ -67,7 +81,10 @@ export function getStepchartLayout(chart: PlayableSMXChart): StepchartLayout {
     1,
     Math.ceil(totalMeasures / MEASURES_PER_COLUMN),
   );
-  const columnWidth = chart.tracks * LANE_WIDTH_PX;
+  const columnWidth = getColumnLanes(chart.tracks).reduce(
+    (total, lane) => total + lane.width,
+    0,
+  );
   const columnsPerRow = Math.max(
     1,
     Math.floor((TARGET_ROW_WIDTH_PX + COLUMN_GAP_PX) / (columnWidth + COLUMN_GAP_PX)),

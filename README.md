@@ -7,7 +7,8 @@ It supports Single, Dual and Full charts. Team charts aren't supported.
 
 ## Player features
 
-- Seek, change playback rate and scroll speed, and loop a section
+- Seek, change playback rate and scroll speed, and loop a section with
+  optional lead-in and lead-out time
 - Assist Tick, plus a sync offset for lining the chart up with the audio
 - Expanded view that fills the browser window
 - Links to a moment, such as `/edit/2P6-239?t=45` or `?t=1:30`

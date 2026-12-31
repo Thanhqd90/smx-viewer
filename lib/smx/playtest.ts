@@ -249,8 +249,13 @@ export class PlaytestSession {
     };
   }
 
+  // While looping, only the notes from A up to B count.
   private isInRange(target: Target): boolean {
-    return !this.range || target.time < this.range.end - TIME_EPSILON;
+    return (
+      !this.range ||
+      (target.time >= this.range.sectionStart - TIME_EPSILON &&
+        target.time < this.range.sectionEnd - TIME_EPSILON)
+    );
   }
 
   private findMatch(

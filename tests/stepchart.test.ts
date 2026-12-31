@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   columnHasTempoEvent,
   getChartMeasureCount,
+  getColumnLanes,
   getColumnRange,
   getStepchartLayout,
   getTempoEventBeats,
@@ -31,6 +32,20 @@ function chart(overrides: Partial<PlayableSMXChart>): PlayableSMXChart {
 function note(overrides: Partial<SMXNote>): SMXNote {
   return { beat: 0, lane: 0, type: "tap", ...overrides };
 }
+
+describe("getColumnLanes", () => {
+  it("packs lanes edge to edge with narrower centers", () => {
+    const lanes = getColumnLanes(10);
+
+    lanes.slice(1).forEach((lane, index) => {
+      expect(lane.left).toBe(lanes[index].left + lanes[index].width);
+    });
+    expect(
+      lanes.flatMap((lane, index) => (lane.width < 20 ? [index] : [])),
+    ).toEqual([2, 7]);
+    expect(getStepchartLayout(chart({ tracks: 5 })).columnWidth).toBe(103);
+  });
+});
 
 describe("getChartMeasureCount", () => {
   it("returns 1 for an empty chart", () => {

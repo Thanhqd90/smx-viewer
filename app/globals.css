@@ -488,6 +488,25 @@ body {
   margin-bottom: 14px;
 }
 
+.timeline-loop .timeline-loop-lead {
+  opacity: 0.35;
+}
+
+.loop-controls label {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  margin-left: 8px;
+}
+
+.loop-controls select {
+  background: var(--background);
+  border: 1px solid var(--line);
+  color: var(--foreground);
+  font: inherit;
+  padding: 5px 6px;
+}
+
 .loop-controls button {
   background: transparent;
   border: 1px solid var(--line);

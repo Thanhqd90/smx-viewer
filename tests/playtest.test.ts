@@ -113,7 +113,7 @@ describe("playtest judging", () => {
 
 describe("playtest looping", () => {
   // Loop from beat 2 to beat 4; the note on beat 4 is outside it.
-  const range = { start: 1, end: 2 };
+  const range = { start: 1, end: 2, sectionStart: 1, sectionEnd: 2 };
 
   it("keeps the finished pass and starts a fresh one", () => {
     const session = createSession([tap(2), tap(3), tap(4)], 1);
@@ -140,6 +140,25 @@ describe("playtest looping", () => {
     const { results } = session.getSnapshot();
     expect(results.hits).toBe(1);
     expect(results.totalErrorMs).toBeCloseTo(-30);
+  });
+
+  it("doesn't count notes in the lead-in or lead-out", () => {
+    const session = createSession([tap(1), tap(2), tap(5)], 0);
+    session.setRange({ start: 0, end: 3, sectionStart: 1, sectionEnd: 2 });
+
+    session.press(0, 0.5, 1);
+    session.press(0, 1, 1);
+    session.advance(2.95, 1);
+    session.startNextPass();
+    expect(session.getSnapshot().lastPass).toMatchObject({
+      hits: 1,
+      misses: 0,
+    });
+
+    session.advance(0.9, 1);
+    expect(session.getSnapshot().results.misses).toBe(0);
+    session.advance(1.2, 1);
+    expect(session.getSnapshot().results.misses).toBe(1);
   });
 
   it("still accepts a late press for the end of the previous pass", () => {

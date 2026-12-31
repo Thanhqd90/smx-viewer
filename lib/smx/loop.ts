@@ -6,8 +6,20 @@ export interface LoopPoints {
 }
 
 export interface LoopRange {
+  // What plays on each pass, including the lead-in and lead-out.
   start: number;
   end: number;
+  // The part between A and B.
+  sectionStart: number;
+  sectionEnd: number;
+}
+
+export const LOOP_LEAD_SECONDS = [0, 1, 2, 3, 4, 5] as const;
+
+export function parseStoredLoopLead(value: string | null): number {
+  const seconds = Number(value);
+
+  return LOOP_LEAD_SECONDS.some((option) => option === seconds) ? seconds : 0;
 }
 
 export const EMPTY_LOOP: LoopPoints = { startBeat: null, endBeat: null };
@@ -36,13 +48,24 @@ export function getLoopRange(
   loop: LoopPoints,
   timing: SMXTiming,
   duration: number,
+  leadIn = 0,
+  leadOut = 0,
 ): LoopRange | null {
   if (loop.startBeat === null || loop.endBeat === null || !(duration > 0)) {
     return null;
   }
 
-  const start = Math.max(0, beatToSeconds(loop.startBeat, timing));
-  const end = Math.min(duration, beatToSeconds(loop.endBeat, timing));
+  const sectionStart = Math.max(0, beatToSeconds(loop.startBeat, timing));
+  const sectionEnd = Math.min(duration, beatToSeconds(loop.endBeat, timing));
 
-  return end > start ? { start, end } : null;
+  if (sectionEnd <= sectionStart) {
+    return null;
+  }
+
+  return {
+    start: Math.max(0, sectionStart - leadIn),
+    end: Math.min(duration, sectionEnd + leadOut),
+    sectionStart,
+    sectionEnd,
+  };
 }

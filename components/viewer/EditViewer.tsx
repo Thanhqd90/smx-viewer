@@ -16,6 +16,8 @@ import {
 import {
   EMPTY_LOOP,
   getLoopRange,
+  LOOP_LEAD_SECONDS,
+  parseStoredLoopLead,
   setLoopPoint,
   snapToBeat,
   type LoopPoints,
@@ -115,6 +117,8 @@ export default function EditViewer({
   const [duration, setDuration] = useState(0);
   const [currentBeat, setCurrentBeat] = useState(14);
   const [loop, setLoop] = useState<LoopPoints>(EMPTY_LOOP);
+  const [loopLeadIn, setLoopLeadIn] = useState(0);
+  const [loopLeadOut, setLoopLeadOut] = useState(0);
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
   const [muted, setMuted] = useState(false);
   const [scrollSpeed, setScrollSpeed] = useState(DEFAULT_SCROLL_SPEED);
@@ -223,6 +227,12 @@ export default function EditViewer({
             localStorage.getItem("smx-viewer.inputOffsetMs"),
           ),
         );
+        setLoopLeadIn(
+          parseStoredLoopLead(localStorage.getItem("smx-viewer.loopLeadIn")),
+        );
+        setLoopLeadOut(
+          parseStoredLoopLead(localStorage.getItem("smx-viewer.loopLeadOut")),
+        );
         setKeyMaps(
           parseStoredKeyMaps(localStorage.getItem("smx-viewer.playtestKeys")),
         );
@@ -235,6 +245,8 @@ export default function EditViewer({
         setAssistTickVolume(DEFAULT_ASSIST_TICK_VOLUME);
         setViewerOffsetMs(DEFAULT_VIEWER_OFFSET_MS);
         setInputOffsetMs(DEFAULT_VIEWER_OFFSET_MS);
+        setLoopLeadIn(0);
+        setLoopLeadOut(0);
         setKeyMaps({});
       } finally {
         setPreferencesLoaded(true);
@@ -260,6 +272,8 @@ export default function EditViewer({
       localStorage.setItem("smx-viewer.syncOffsetMs", String(viewerOffsetMs));
       localStorage.setItem("smx-viewer.inputOffsetMs", String(inputOffsetMs));
       localStorage.setItem("smx-viewer.playtestKeys", JSON.stringify(keyMaps));
+      localStorage.setItem("smx-viewer.loopLeadIn", String(loopLeadIn));
+      localStorage.setItem("smx-viewer.loopLeadOut", String(loopLeadOut));
     } catch {
       // Browser storage can be unavailable; in-memory preferences still work.
     }
@@ -268,6 +282,8 @@ export default function EditViewer({
     assistTickVolume,
     inputOffsetMs,
     keyMaps,
+    loopLeadIn,
+    loopLeadOut,
     muted,
     playbackRate,
     preferencesLoaded,
@@ -299,8 +315,11 @@ export default function EditViewer({
   }, []);
 
   const loopRange = useMemo(
-    () => (chart ? getLoopRange(loop, chart.timing, duration) : null),
-    [chart, duration, loop],
+    () =>
+      chart
+        ? getLoopRange(loop, chart.timing, duration, loopLeadIn, loopLeadOut)
+        : null,
+    [chart, duration, loop, loopLeadIn, loopLeadOut],
   );
 
   useEffect(() => {
@@ -1170,14 +1189,20 @@ export default function EditViewer({
               onChange={handleSeek}
             />
             <div className="timeline-loop" aria-hidden="true">
-              {loopRange && (
-                <div
-                  style={{
-                    left: `${(loopRange.start / duration) * 100}%`,
-                    width: `${((loopRange.end - loopRange.start) / duration) * 100}%`,
-                  }}
-                />
-              )}
+              {loopRange &&
+                [
+                  [loopRange.start, loopRange.end],
+                  [loopRange.sectionStart, loopRange.sectionEnd],
+                ].map(([start, end], index) => (
+                  <div
+                    key={index}
+                    className={index === 0 ? "timeline-loop-lead" : undefined}
+                    style={{
+                      left: `${(start / duration) * 100}%`,
+                      width: `${((end - start) / duration) * 100}%`,
+                    }}
+                  />
+                ))}
             </div>
           </div>
           <span>
@@ -1203,6 +1228,29 @@ export default function EditViewer({
               ? "Loop: set A, then B"
               : `${loopRange ? "Looping" : "Loop"} A ${formatLoopPoint(loop.startBeat)} → B ${formatLoopPoint(loop.endBeat)} (measure.beat)`}
           </span>
+          {(loop.startBeat !== null || loop.endBeat !== null) &&
+            (
+              [
+                ["Lead-in", loopLeadIn, setLoopLeadIn, "before A"],
+                ["Lead-out", loopLeadOut, setLoopLeadOut, "after B"],
+              ] as const
+            ).map(([label, value, setValue, position]) => (
+              <label key={label} title={`Song time to play ${position}`}>
+                {label}
+                <select
+                  value={value}
+                  onChange={(event) =>
+                    setValue(parseStoredLoopLead(event.target.value))
+                  }
+                >
+                  {LOOP_LEAD_SECONDS.map((seconds) => (
+                    <option key={seconds} value={seconds}>
+                      {seconds} s
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
         </div>
         <p className="keyboard-shortcuts-hint">
           Space play/pause · ←/→ seek (Shift = 5s) · ↑/↓ scroll speed ·

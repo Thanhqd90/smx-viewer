@@ -11,8 +11,9 @@ import {
   getColumnRange,
   getStepchartLayout,
   getTempoEventBeats,
-  LANE_WIDTH_PX,
+  getColumnLanes,
   MEASURE_HEIGHT_PX,
+  NOTE_SIZE_PX,
   PAGE_MARGIN_PX,
   TEMPO_BAR_WIDTH_PX,
 } from "./stepchart";
@@ -35,7 +36,6 @@ const MEASURE_BAND_COLOR = "rgba(244, 201, 93, 0.06)";
 const LANE_DIVIDER_COLOR = "#344554";
 const TEMPO_STEADY_COLOR = "#3ddc72";
 const TEMPO_CHANGE_COLOR = "#f4e04d";
-const NOTE_SIZE_SCALE = 0.82;
 
 function loadSpriteSheet(): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -95,15 +95,12 @@ function drawColumn(
   const measuresInColumn = range.endMeasure - range.startMeasure;
   const columnHeight = measuresInColumn * MEASURE_HEIGHT_PX;
 
-  for (let lane = 0; lane < chart.tracks; lane += 1) {
+  const lanes = getColumnLanes(chart.tracks);
+
+  lanes.forEach(({ left, width }, lane) => {
     context.fillStyle = lane % 2 === 0 ? LANE_COLOR_EVEN : LANE_COLOR_ODD;
-    context.fillRect(
-      columnX + lane * LANE_WIDTH_PX,
-      columnY,
-      LANE_WIDTH_PX,
-      columnHeight,
-    );
-  }
+    context.fillRect(columnX + left, columnY, width, columnHeight);
+  });
 
   for (let measure = 0; measure < measuresInColumn; measure += 1) {
     if (measure % 2 === 0) {
@@ -130,7 +127,7 @@ function drawColumn(
     columnHeight,
   );
 
-  const noteSize = Math.min(LANE_WIDTH_PX * NOTE_SIZE_SCALE, 24);
+  const noteSize = NOTE_SIZE_PX;
 
   for (const note of chart.notes) {
     if (note.beat < range.startBeat || note.beat >= range.endBeat) {
@@ -138,7 +135,8 @@ function drawColumn(
     }
 
     const beatInColumn = note.beat - range.startBeat;
-    const centerX = columnX + (note.lane + 0.5) * LANE_WIDTH_PX;
+    const { left, width } = lanes[note.lane];
+    const centerX = columnX + left + width / 2;
     const startY = columnY + beatInColumn * BEAT_HEIGHT_PX;
     const quantization = getBeatQuantization(note.beat);
     const noteColor = QUANTIZATION_COLORS[quantization];
