@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SMX Edit Viewer
 
-## Getting Started
+Watch published StepManiaX edits in your browser, in time with the music. Paste
+an edit code or link, browse recent edits, or open a random one.
 
-First, run the development server:
+It supports Single, Dual and Full charts. Team charts aren't supported.
+
+## Player features
+
+- Seek, change playback rate and scroll speed, and loop a section
+- Assist Tick, plus a sync offset for lining the chart up with the audio
+- Expanded view that fills the browser window
+- Links to a moment, such as `/edit/2P6-239?t=45` or `?t=1:30`
+- Download the whole chart as an image
+- Playtest mode: play along with mappable keys to check rhythm and sync. Its
+  timing is approximate and isn't official SMX scoring.
+
+### Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `Space` | Play or pause |
+| `←` / `→` | Seek 1 second (5 with `Shift`) |
+| `↑` / `↓` | Change scroll speed |
+| `Home` / `End` | Jump to the start or end |
+| `A` / `B` / `C` | Set the loop start, set the loop end, clear the loop |
+| `M` | Mute |
+| `F` | Expand the player (`Esc` to leave) |
+
+In playtest mode, lane keys take priority over these shortcuts.
+
+## Development
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open <http://localhost:3000>. No environment variables are needed.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Command | What it does |
+| --- | --- |
+| `npm test` | Run the tests and watch for changes |
+| `npx vitest run` | Run the tests once |
+| `npm run lint` | Lint the code |
+| `npm run build` | Build for production |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The app is built with Next.js and React, and draws charts on a canvas. The code
+is organised as follows:
 
-## Learn More
+- `app/`: pages and the API route that loads an edit
+- `components/viewer/`: the player
+- `lib/smx/`: chart parsing, timing, drawing, looping and playtest judging
+- `lib/smx573/`: edit details and the browse catalog
+- `docs/`: notes on the APIs, the chart format and the project plan
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Edit details come from the 573 API (`api.smx.573.no`), and charts and music come
+from StepManiaX (`data.stepmaniax.com`).

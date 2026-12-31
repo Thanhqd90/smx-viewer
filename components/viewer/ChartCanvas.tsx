@@ -34,6 +34,7 @@ interface ChartCanvasProps {
   loopStartBeat: number | null;
   loopEndBeat: number | null;
   playtest: PlaytestSnapshot | null;
+  onClick: () => void;
 }
 
 const RECEPTOR_Y = 88;
@@ -46,6 +47,7 @@ export default function ChartCanvas({
   loopStartBeat,
   loopEndBeat,
   playtest,
+  onClick,
 }: ChartCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [spriteSheet, setSpriteSheet] = useState<HTMLImageElement | null>(null);
@@ -393,6 +395,11 @@ export default function ChartCanvas({
   ]);
 
   return (
-    <canvas ref={canvasRef} className="chart-canvas" aria-label="SMX chart" />
+    <canvas
+      ref={canvasRef}
+      className="chart-canvas"
+      aria-label="SMX chart"
+      onClick={onClick}
+    />
   );
 }

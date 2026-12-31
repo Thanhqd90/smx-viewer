@@ -1072,7 +1072,7 @@ export default function EditViewer({
           <Link className="viewer-home-link" href="/">
             ← Home
           </Link>
-          <p className="eyebrow">{chart.displayId} / STATIC PREVIEW</p>
+          <p className="eyebrow">EDIT {chart.displayId}</p>
           <h1>{chart.title}</h1>
           {chart.subtitle && <p className="subtitle">{chart.subtitle}</p>}
           <p className="artist">{chart.artist}</p>
@@ -1109,8 +1109,8 @@ export default function EditViewer({
           >
             {isPlaying ? "Pause" : "Play"}
           </button>
-          <span aria-live="polite">{currentTime.toFixed(2)} s</span>
-          <span className="measure-beat-counter" aria-live="polite">
+          <span>{currentTime.toFixed(2)} s</span>
+          <span className="measure-beat-counter">
             Measure {measureBeat.measure} · Beat {measureBeat.beatInMeasure}
           </span>
           <button
@@ -1124,8 +1124,9 @@ export default function EditViewer({
             type="button"
             className="viewer-extra"
             onClick={handleCopyLink}
+            title="Copy a link to this moment in the chart"
           >
-            {linkCopied ? "Link copied" : "Copy link at this time"}
+            {linkCopied ? "Link copied" : "Copy link"}
           </button>
           <button
             type="button"
@@ -1133,7 +1134,7 @@ export default function EditViewer({
             onClick={handleDownloadImage}
             disabled={isGeneratingImage}
           >
-            {isGeneratingImage ? "Generating…" : "Download chart image"}
+            {isGeneratingImage ? "Generating…" : "Download image"}
           </button>
         </div>
         {playerError && (
@@ -1164,7 +1165,7 @@ export default function EditViewer({
               )}
             </div>
           </div>
-          <span aria-live="polite">
+          <span>
             {formatPlaybackTime(currentTime)} / {formatPlaybackTime(duration)}
           </span>
         </div>
@@ -1184,7 +1185,7 @@ export default function EditViewer({
           </button>
           <span role="status">
             {loop.startBeat === null && loop.endBeat === null
-              ? "Loop a section: set A at its start and B at its end"
+              ? "Loop: set A, then B"
               : `${loopRange ? "Looping" : "Loop"} A ${formatLoopPoint(loop.startBeat)} → B ${formatLoopPoint(loop.endBeat)} (measure.beat)`}
           </span>
         </div>
@@ -1344,6 +1345,7 @@ export default function EditViewer({
           chart={chart}
           currentBeat={currentBeat}
           pixelsPerBeat={scrollSpeed}
+          onClick={isPlaying ? handlePause : handlePlay}
           loopStartBeat={loop.startBeat}
           loopEndBeat={loop.endBeat}
           playtest={playtest}
