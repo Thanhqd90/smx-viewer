@@ -13,10 +13,10 @@ import {
   getHoldGeometry,
   getLaneGeometry,
   getBeatQuantization,
+  getPixelsPerBeat,
   isNoteVisible,
   laneCenterX,
   QUANTIZATION_COLORS,
-  SINGLE_NOTE_SCALE,
 } from "@/lib/smx/rendering";
 import {
   getLiftBodyRegion,
@@ -30,11 +30,12 @@ import type { PlayableSMXChart } from "@/lib/smx/types";
 interface ChartCanvasProps {
   chart: PlayableSMXChart;
   currentBeat: number;
-  pixelsPerBeat: number;
+  scrollSpeed: number;
   loopStartBeat: number | null;
   loopEndBeat: number | null;
   playtest: PlaytestSnapshot | null;
   onClick: () => void;
+  onFieldWidthChange: (width: number) => void;
 }
 
 const RECEPTOR_Y = 88;
@@ -43,11 +44,12 @@ const FEEDBACK_DURATION_MS = 700;
 export default function ChartCanvas({
   chart,
   currentBeat,
-  pixelsPerBeat,
+  scrollSpeed,
   loopStartBeat,
   loopEndBeat,
   playtest,
   onClick,
+  onFieldWidthChange,
 }: ChartCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [spriteSheet, setSpriteSheet] = useState<HTMLImageElement | null>(null);
@@ -57,6 +59,27 @@ export default function ChartCanvas({
     image.onload = () => setSpriteSheet(image);
     image.src = SMX_ARROW_SHEET.src;
   }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+
+    if (!canvas) {
+      return;
+    }
+
+    const resizeObserver = new ResizeObserver(() => {
+      const { laneWidth } = getLaneGeometry(
+        canvas.clientWidth,
+        canvas.clientHeight,
+        chart.tracks,
+      );
+
+      onFieldWidthChange(laneWidth * chart.tracks);
+    });
+    resizeObserver.observe(canvas);
+
+    return () => resizeObserver.disconnect();
+  }, [chart.tracks, onFieldWidthChange]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -89,15 +112,14 @@ export default function ChartCanvas({
       context.fillStyle = "#101720";
       context.fillRect(0, 0, width, height);
 
-      const laneGeometry = getLaneGeometry(width, chart.tracks, chart.mode);
+      const laneGeometry = getLaneGeometry(width, height, chart.tracks);
       const laneWidth = laneGeometry.laneWidth;
-      // Arrows grow with a taller playfield; the regular size stays at 112.
-      const maxNoteSize = Math.max(112, height * 0.16);
-      const noteScale = chart.mode === "single" ? SINGLE_NOTE_SCALE : 0.94;
+      const noteSize = laneWidth;
+      const pixelsPerBeat = getPixelsPerBeat(scrollSpeed, noteSize);
 
       for (let lane = 0; lane < chart.tracks; lane += 1) {
         const laneLeft =
-          laneGeometry.left + lane * (laneWidth + laneGeometry.gap);
+          laneGeometry.left + lane * laneWidth;
 
         context.fillStyle = lane % 2 === 0 ? "#17212b" : "#1d2934";
         context.fillRect(laneLeft, 0, laneWidth, height);
@@ -177,13 +199,19 @@ export default function ChartCanvas({
         }
 
         if (
-          !isNoteVisible(note, currentBeat, height, RECEPTOR_Y, pixelsPerBeat)
+          // Half an arrow of margin at each end, so arrows slide in and out.
+          !isNoteVisible(
+            note,
+            currentBeat,
+            height + noteSize,
+            RECEPTOR_Y + noteSize / 2,
+            pixelsPerBeat,
+          )
         ) {
           continue;
         }
 
         const centerX = laneCenterX(laneGeometry, note.lane);
-        const noteSize = Math.min(laneWidth * noteScale, maxNoteSize);
         const quantization = getBeatQuantization(note.beat);
         const noteColor = QUANTIZATION_COLORS[quantization];
         const startY = beatToY(
@@ -389,8 +417,8 @@ export default function ChartCanvas({
     currentBeat,
     loopEndBeat,
     loopStartBeat,
-    pixelsPerBeat,
     playtest,
+    scrollSpeed,
     spriteSheet,
   ]);
 

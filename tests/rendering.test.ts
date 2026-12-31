@@ -4,6 +4,7 @@ import {
   beatToY,
   getHoldGeometry,
   getLaneGeometry,
+  getPixelsPerBeat,
   isNoteVisible,
   laneCenterX,
   laneX,
@@ -31,14 +32,22 @@ describe("chart rendering math", () => {
     ).toBe(true);
   });
 
-  it("centers tightened lanes with a gutter", () => {
-    const geometry = getLaneGeometry(500, 5, "single");
+  it("centers lanes that are one arrow wide", () => {
+    const geometry = getLaneGeometry(1000, 600, 5);
 
-    expect(geometry.gap).toBe(0);
-    expect(geometry.left).toBeCloseTo(112.5);
-    expect(geometry.laneWidth).toBeCloseTo(55);
-    expect(laneCenterX(geometry, 0)).toBeCloseTo(140);
-    expect(laneCenterX(geometry, 4)).toBeCloseTo(360);
+    expect(geometry.laneWidth).toBe(112);
+    expect(geometry.left).toBe(220);
+    expect(laneCenterX(geometry, 2)).toBe(500);
+  });
+
+  it("grows lanes with height and shrinks them to fit", () => {
+    expect(getLaneGeometry(1600, 1000, 5).laneWidth).toBe(160);
+    expect(getLaneGeometry(500, 600, 10).laneWidth).toBeCloseTo(48);
+  });
+
+  it("keeps beat spacing in proportion to the arrows", () => {
+    expect(getPixelsPerBeat(200, 112)).toBe(200);
+    expect(getPixelsPerBeat(200, 56)).toBe(100);
   });
 
   it("keeps a dedicated tail position for short holds", () => {

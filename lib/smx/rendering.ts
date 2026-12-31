@@ -1,11 +1,10 @@
-import type { SMXMode, SMXNote } from "./types";
+import type { SMXNote } from "./types";
 
 export const PIXELS_PER_BEAT = 80;
 export const NOTE_FIELD_WIDTH_RATIO = 0.96;
-export const NOTE_FIELD_LANE_GAP = 0;
-export const SINGLE_FIELD_WIDTH_RATIO = 0.55;
-export const SINGLE_LANE_GAP = 0;
-export const SINGLE_NOTE_SCALE = 0.8;
+// The arrow size that scroll speeds are measured against.
+export const REFERENCE_NOTE_SIZE = 112;
+const NOTE_SIZE_HEIGHT_RATIO = 0.16;
 export const QUANTIZATION_EPSILON = 0.0001;
 
 export type BeatQuantization =
@@ -69,28 +68,36 @@ export function laneX(width: number, tracks: number, lane: number): number {
 export interface LaneGeometry {
   left: number;
   laneWidth: number;
-  gap: number;
 }
 
+// Lanes are exactly one arrow wide and centered, as in the game. Arrows grow
+// with a taller playfield, unless that many lanes wouldn't fit.
 export function getLaneGeometry(
   width: number,
+  height: number,
   tracks: number,
-  mode: SMXMode = tracks === 5 ? "single" : "full",
 ): LaneGeometry {
-  const isSingle = mode === "single";
-  const fieldWidth =
-    width * (isSingle ? SINGLE_FIELD_WIDTH_RATIO : NOTE_FIELD_WIDTH_RATIO);
-  const gap = isSingle ? SINGLE_LANE_GAP : NOTE_FIELD_LANE_GAP;
-  const left = (width - fieldWidth) / 2;
-  const laneWidth = (fieldWidth - gap * (tracks - 1)) / tracks;
+  const laneWidth = Math.min(
+    (width * NOTE_FIELD_WIDTH_RATIO) / tracks,
+    Math.max(REFERENCE_NOTE_SIZE, height * NOTE_SIZE_HEIGHT_RATIO),
+  );
 
-  return { left, laneWidth, gap };
+  return { left: (width - laneWidth * tracks) / 2, laneWidth };
+}
+
+// Beat spacing scales with the arrows, so a scroll speed looks the same at
+// every playfield size.
+export function getPixelsPerBeat(
+  scrollSpeed: number,
+  noteSize: number,
+): number {
+  return (scrollSpeed * noteSize) / REFERENCE_NOTE_SIZE;
 }
 
 export function laneCenterX(geometry: LaneGeometry, lane: number): number {
   return (
     geometry.left +
-    lane * (geometry.laneWidth + geometry.gap) +
+    lane * geometry.laneWidth +
     geometry.laneWidth / 2
   );
 }

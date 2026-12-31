@@ -428,6 +428,19 @@ body {
   margin-left: 6px;
 }
 
+.viewer-controls .scroll-speed-control {
+  align-items: center;
+  color: var(--muted);
+  display: flex;
+  font-size: 0.85rem;
+  gap: 8px;
+  margin-left: 6px;
+}
+
+.scroll-speed-control input {
+  accent-color: var(--accent);
+}
+
 .measure-beat-counter {
   border-left: 1px solid var(--line);
   padding-left: 12px;

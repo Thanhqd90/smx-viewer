@@ -57,10 +57,6 @@ import {
   parseStoredKeyMaps,
   type KeyMaps,
 } from "@/lib/smx/playtestKeys";
-import {
-  NOTE_FIELD_WIDTH_RATIO,
-  SINGLE_FIELD_WIDTH_RATIO,
-} from "@/lib/smx/rendering";
 import { renderStepchartImage } from "@/lib/smx/renderStepchartImage";
 import { buildShareUrl } from "@/lib/smx/shareLink";
 import { secondsToBeat } from "@/lib/smx/timing";
@@ -138,6 +134,7 @@ export default function EditViewer({
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [fieldWidth, setFieldWidth] = useState(0);
   const audioRef = useRef<HTMLAudioElement>(null);
   const pendingStartTimeRef = useRef(startTime);
   const panelRef = useRef<HTMLElement>(null);
@@ -1064,6 +1061,22 @@ export default function EditViewer({
   }
 
   const measureBeat = getMeasureBeat(currentBeat);
+  // Moves up beside the playback buttons in the expanded view.
+  const scrollSpeedControl = (
+    <label className="scroll-speed-control">
+      Scroll Speed
+      <input
+        aria-label="Scroll speed"
+        type="range"
+        min={MIN_SCROLL_SPEED}
+        max={MAX_SCROLL_SPEED}
+        step="1"
+        value={scrollSpeed}
+        onChange={handleScrollSpeedChange}
+      />
+      <span>{Math.round((scrollSpeed / DEFAULT_SCROLL_SPEED) * 100)}%</span>
+    </label>
+  );
 
   return (
     <main className="viewer-page">
@@ -1120,6 +1133,7 @@ export default function EditViewer({
           >
             {isExpanded ? "Exit (Esc)" : "Expand"}
           </button>
+          {isExpanded && scrollSpeedControl}
           <button
             type="button"
             className="viewer-extra"
@@ -1211,19 +1225,7 @@ export default function EditViewer({
           <button type="button" onClick={handleMuteToggle}>
             {muted ? "Unmute" : "Mute"}
           </button>
-          <label>
-            Scroll Speed
-            <input
-              aria-label="Scroll speed"
-              type="range"
-              min={MIN_SCROLL_SPEED}
-              max={MAX_SCROLL_SPEED}
-              step="1"
-              value={scrollSpeed}
-              onChange={handleScrollSpeedChange}
-            />
-            <span>{scrollSpeed} px/beat</span>
-          </label>
+          {!isExpanded && scrollSpeedControl}
           <label>
             Playback Rate
             <select
@@ -1321,7 +1323,7 @@ export default function EditViewer({
               className="playtest-lanes"
               style={{
                 gridTemplateColumns: `repeat(${chart.tracks}, minmax(0, 1fr))`,
-                width: `${(chart.mode === "single" ? SINGLE_FIELD_WIDTH_RATIO : NOTE_FIELD_WIDTH_RATIO) * 100}%`,
+                width: fieldWidth,
               }}
             >
               {playtestKeys.map((code, lane) => (
@@ -1344,7 +1346,8 @@ export default function EditViewer({
         <ChartCanvas
           chart={chart}
           currentBeat={currentBeat}
-          pixelsPerBeat={scrollSpeed}
+          scrollSpeed={scrollSpeed}
+          onFieldWidthChange={setFieldWidth}
           onClick={isPlaying ? handlePause : handlePlay}
           loopStartBeat={loop.startBeat}
           loopEndBeat={loop.endBeat}
