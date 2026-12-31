@@ -62,11 +62,13 @@ import {
   SINGLE_FIELD_WIDTH_RATIO,
 } from "@/lib/smx/rendering";
 import { renderStepchartImage } from "@/lib/smx/renderStepchartImage";
+import { buildShareUrl } from "@/lib/smx/shareLink";
 import { secondsToBeat } from "@/lib/smx/timing";
 import type { PlayableSMXChart } from "@/lib/smx/types";
 
 interface EditViewerProps {
   displayId: string;
+  startTime?: number;
 }
 
 interface EditResponse {
@@ -104,7 +106,10 @@ function closeAssistTickPlayer(playerRef: {
   playerRef.current?.close();
 }
 
-export default function EditViewer({ displayId }: EditViewerProps) {
+export default function EditViewer({
+  displayId,
+  startTime = 0,
+}: EditViewerProps) {
   const [chart, setChart] = useState<PlayableSMXChart | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -131,7 +136,9 @@ export default function EditViewer({ displayId }: EditViewerProps) {
   const [inputOffsetMs, setInputOffsetMs] = useState(DEFAULT_VIEWER_OFFSET_MS);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const pendingStartTimeRef = useRef(startTime);
   const panelRef = useRef<HTMLElement>(null);
   const assistEventsRef = useRef<ReturnType<typeof deriveAssistEvents>>([]);
   const loopRangeRef = useRef<LoopRange | null>(null);
@@ -437,7 +444,18 @@ export default function EditViewer({ displayId }: EditViewerProps) {
     };
 
     const updateDuration = () => {
-      setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
+      const nextDuration = Number.isFinite(audio.duration) ? audio.duration : 0;
+
+      setDuration(nextDuration);
+
+      // Jump to a linked moment once, as soon as the song can be seeked.
+      if (nextDuration > 0 && pendingStartTimeRef.current > 0) {
+        if (pendingStartTimeRef.current < nextDuration) {
+          audio.currentTime = pendingStartTimeRef.current;
+        }
+
+        pendingStartTimeRef.current = 0;
+      }
     };
 
     const updateFromMedia = () => {
@@ -612,6 +630,37 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       );
     }
   };
+
+  const handleCopyLink = async () => {
+    if (!chart) {
+      return;
+    }
+
+    const url = buildShareUrl(
+      window.location.origin,
+      chart.displayId,
+      audioRef.current?.currentTime ?? 0,
+    );
+
+    setPlayerError(null);
+
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+    } catch {
+      setPlayerError(`The link could not be copied. Here it is: ${url}`);
+    }
+  };
+
+  useEffect(() => {
+    if (!linkCopied) {
+      return;
+    }
+
+    const timer = setTimeout(() => setLinkCopied(false), 2000);
+
+    return () => clearTimeout(timer);
+  }, [linkCopied]);
 
   const handleDownloadImage = async () => {
     if (!chart || isGeneratingImage) {
@@ -1035,6 +1084,9 @@ export default function EditViewer({ displayId }: EditViewerProps) {
           <span className="measure-beat-counter" aria-live="polite">
             Measure {measureBeat.measure} · Beat {measureBeat.beatInMeasure}
           </span>
+          <button type="button" onClick={handleCopyLink}>
+            {linkCopied ? "Link copied" : "Copy link at this time"}
+          </button>
           <button
             type="button"
             onClick={handleDownloadImage}

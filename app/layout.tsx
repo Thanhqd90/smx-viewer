@@ -13,7 +13,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SMX Edit Viewer",
+  title: {
+    default: "SMX Edit Viewer",
+    template: "%s | SMX Edit Viewer",
+  },
   description: "View published StepManiaX edits in your browser.",
 };
 

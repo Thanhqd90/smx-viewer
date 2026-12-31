@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 
 import EditCard from "@/components/edits/EditCard";
@@ -9,6 +10,8 @@ import {
   type EditStyle,
   type SortKey,
 } from "@/lib/smx573/catalog";
+
+export const metadata: Metadata = { title: "Browse Edits" };
 
 const PAGE_SIZE = 24;
 

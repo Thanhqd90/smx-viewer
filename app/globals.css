@@ -402,6 +402,7 @@ body {
 .viewer-controls {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -561,6 +562,7 @@ body {
 }
 
 .player-error {
+  overflow-wrap: anywhere;
   color: #ff9d9d;
   margin: 0 0 14px;
 }
