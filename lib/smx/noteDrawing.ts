@@ -13,11 +13,11 @@ export function drawNoteHead(
   size: number,
   centerX: number,
   centerY: number,
-  track: number,
+  panel: number,
   quantization: BeatQuantization,
   fallbackColor: string,
 ): void {
-  const sprite = getNoteHeadSprite(track, quantization);
+  const sprite = getNoteHeadSprite(panel, quantization);
 
   if (!spriteSheet || !sprite) {
     context.fillStyle = fallbackColor;

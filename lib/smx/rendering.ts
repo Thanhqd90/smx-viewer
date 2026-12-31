@@ -5,6 +5,8 @@ export const NOTE_FIELD_WIDTH_RATIO = 0.96;
 // The arrow size that scroll speeds are measured against.
 export const REFERENCE_NOTE_SIZE = 112;
 const NOTE_SIZE_HEIGHT_RATIO = 0.16;
+// Measured from in-game footage, relative to the other lanes.
+export const CENTER_LANE_WIDTH = 0.7;
 export const QUANTIZATION_EPSILON = 0.0001;
 
 export type BeatQuantization =
@@ -65,24 +67,57 @@ export function laneX(width: number, tracks: number, lane: number): number {
   return ((lane + 0.5) / tracks) * width;
 }
 
-export interface LaneGeometry {
+export interface Lane {
   left: number;
-  laneWidth: number;
+  width: number;
 }
 
-// Lanes are exactly one arrow wide and centered, as in the game. Arrows grow
-// with a taller playfield, unless that many lanes wouldn't fit.
+export interface LaneGeometry {
+  lanes: Lane[];
+  noteSize: number;
+  fieldWidth: number;
+}
+
+export const CENTER_PANEL = 2;
+
+// Dual only uses the left, center and right panels of each stage.
+const DUAL_PANELS = [0, 2, 4, 0, 2, 4];
+
+// Which panel of a stage a lane belongs to: left, down, center, up, right.
+export function getPanel(track: number, tracks: number): number {
+  return tracks === DUAL_PANELS.length ? DUAL_PANELS[track] : track % 5;
+}
+
+// Lane widths in arrows: one each, except for the narrower center panels.
+export function getLaneWeights(tracks: number): number[] {
+  return Array.from({ length: tracks }, (_, track) =>
+    getPanel(track, tracks) === CENTER_PANEL ? CENTER_LANE_WIDTH : 1,
+  );
+}
+
+// The field is centered. Arrows grow with a taller playfield, unless that many
+// lanes wouldn't fit.
 export function getLaneGeometry(
   width: number,
   height: number,
   tracks: number,
 ): LaneGeometry {
-  const laneWidth = Math.min(
-    (width * NOTE_FIELD_WIDTH_RATIO) / tracks,
+  const weights = getLaneWeights(tracks);
+  const totalWeight = weights.reduce((total, weight) => total + weight, 0);
+  const noteSize = Math.min(
+    (width * NOTE_FIELD_WIDTH_RATIO) / totalWeight,
     Math.max(REFERENCE_NOTE_SIZE, height * NOTE_SIZE_HEIGHT_RATIO),
   );
+  const fieldWidth = noteSize * totalWeight;
+  let left = (width - fieldWidth) / 2;
+  const lanes = weights.map((weight) => {
+    const lane = { left, width: weight * noteSize };
 
-  return { left: (width - laneWidth * tracks) / 2, laneWidth };
+    left += lane.width;
+    return lane;
+  });
+
+  return { lanes, noteSize, fieldWidth };
 }
 
 // Beat spacing scales with the arrows, so a scroll speed looks the same at
@@ -95,11 +130,9 @@ export function getPixelsPerBeat(
 }
 
 export function laneCenterX(geometry: LaneGeometry, lane: number): number {
-  return (
-    geometry.left +
-    lane * geometry.laneWidth +
-    geometry.laneWidth / 2
-  );
+  const { left, width } = geometry.lanes[lane];
+
+  return left + width / 2;
 }
 
 export interface HoldGeometry {

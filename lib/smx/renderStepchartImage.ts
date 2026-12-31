@@ -4,7 +4,7 @@ import {
   drawNoteHead,
   drawObstacleBody,
 } from "./noteDrawing";
-import { getBeatQuantization, QUANTIZATION_COLORS } from "./rendering";
+import { getBeatQuantization, QUANTIZATION_COLORS, getPanel } from "./rendering";
 import {
   BEAT_HEIGHT_PX,
   columnHasTempoEvent,
@@ -164,7 +164,7 @@ function drawColumn(
         noteSize,
         centerX,
         startY,
-        note.lane,
+        getPanel(note.lane, chart.tracks),
         quantization,
         noteColor,
       );
@@ -197,7 +197,7 @@ function drawColumn(
         noteSize,
         centerX,
         startY,
-        note.lane,
+        getPanel(note.lane, chart.tracks),
         quantization,
         noteColor,
       );
@@ -217,7 +217,7 @@ function drawColumn(
         noteSize,
         centerX,
         startY,
-        note.lane,
+        getPanel(note.lane, chart.tracks),
         quantization,
         noteColor,
       );
@@ -229,7 +229,7 @@ function drawColumn(
         noteSize,
         centerX,
         startY,
-        note.lane,
+        getPanel(note.lane, chart.tracks),
         quantization,
         noteColor,
       );

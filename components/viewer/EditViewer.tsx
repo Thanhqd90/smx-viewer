@@ -57,6 +57,7 @@ import {
   parseStoredKeyMaps,
   type KeyMaps,
 } from "@/lib/smx/playtestKeys";
+import { getLaneWeights } from "@/lib/smx/rendering";
 import { renderStepchartImage } from "@/lib/smx/renderStepchartImage";
 import { buildShareUrl } from "@/lib/smx/shareLink";
 import { secondsToBeat } from "@/lib/smx/timing";
@@ -1322,7 +1323,9 @@ export default function EditViewer({
             <div
               className="playtest-lanes"
               style={{
-                gridTemplateColumns: `repeat(${chart.tracks}, minmax(0, 1fr))`,
+                gridTemplateColumns: getLaneWeights(chart.tracks)
+                  .map((weight) => `minmax(0, ${weight}fr)`)
+                  .join(" "),
                 width: fieldWidth,
               }}
             >

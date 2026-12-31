@@ -1,4 +1,4 @@
-import type { BeatQuantization } from "./rendering";
+import { CENTER_PANEL, type BeatQuantization } from "./rendering";
 
 export const SPRITE_CELL_SIZE = 128;
 
@@ -117,18 +117,17 @@ export function getLiftTailSprite(quantization: BeatQuantization): LaneSprite {
 }
 
 export function getNoteHeadSprite(
-  track: number,
+  panel: number,
   quantization: BeatQuantization,
 ): LaneSprite | null {
-  const singleTrack = track % 5;
-  const rotationDegrees = getSingleLaneRotation(singleTrack);
+  const rotationDegrees = getSingleLaneRotation(panel);
 
   if (rotationDegrees === null) {
     return null;
   }
 
   const row = getQuantizationRow(quantization);
-  const column = singleTrack === 2 ? 1 : 0;
+  const column = panel === CENTER_PANEL ? 1 : 0;
 
   return {
     region: cell(column, row),

@@ -13,6 +13,7 @@ import {
   getHoldGeometry,
   getLaneGeometry,
   getBeatQuantization,
+  getPanel,
   getPixelsPerBeat,
   isNoteVisible,
   laneCenterX,
@@ -68,13 +69,13 @@ export default function ChartCanvas({
     }
 
     const resizeObserver = new ResizeObserver(() => {
-      const { laneWidth } = getLaneGeometry(
+      const { fieldWidth } = getLaneGeometry(
         canvas.clientWidth,
         canvas.clientHeight,
         chart.tracks,
       );
 
-      onFieldWidthChange(laneWidth * chart.tracks);
+      onFieldWidthChange(fieldWidth);
     });
     resizeObserver.observe(canvas);
 
@@ -113,13 +114,11 @@ export default function ChartCanvas({
       context.fillRect(0, 0, width, height);
 
       const laneGeometry = getLaneGeometry(width, height, chart.tracks);
-      const laneWidth = laneGeometry.laneWidth;
-      const noteSize = laneWidth;
+      const { noteSize } = laneGeometry;
       const pixelsPerBeat = getPixelsPerBeat(scrollSpeed, noteSize);
 
-      for (let lane = 0; lane < chart.tracks; lane += 1) {
-        const laneLeft =
-          laneGeometry.left + lane * laneWidth;
+      for (const [lane, laneBounds] of laneGeometry.lanes.entries()) {
+        const { left: laneLeft, width: laneWidth } = laneBounds;
 
         context.fillStyle = lane % 2 === 0 ? "#17212b" : "#1d2934";
         context.fillRect(laneLeft, 0, laneWidth, height);
@@ -255,7 +254,7 @@ export default function ChartCanvas({
             noteSize,
             centerX,
             startY,
-            note.lane,
+            getPanel(note.lane, chart.tracks),
             quantization,
             noteColor,
           );
@@ -304,7 +303,7 @@ export default function ChartCanvas({
             noteSize,
             centerX,
             startY,
-            note.lane,
+            getPanel(note.lane, chart.tracks),
             quantization,
             noteColor,
           );
@@ -359,7 +358,7 @@ export default function ChartCanvas({
             noteSize,
             centerX,
             startY,
-            note.lane,
+            getPanel(note.lane, chart.tracks),
             quantization,
             noteColor,
           );
@@ -378,7 +377,7 @@ export default function ChartCanvas({
             noteSize,
             centerX,
             startY,
-            note.lane,
+            getPanel(note.lane, chart.tracks),
             quantization,
             noteColor,
           );
@@ -399,7 +398,7 @@ export default function ChartCanvas({
               feedback.text,
               laneCenterX(laneGeometry, lane),
               18,
-              laneWidth - 4,
+              laneGeometry.lanes[lane].width - 4,
             );
           }
         }

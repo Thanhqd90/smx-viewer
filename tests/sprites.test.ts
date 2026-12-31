@@ -11,6 +11,7 @@ import {
   getSingleLaneRotation,
   SPRITE_CELL_SIZE,
 } from "../lib/smx/sprites";
+import { getPanel } from "../lib/smx/rendering";
 
 describe("SMX sprite mapping", () => {
   it("maps quantization rows explicitly", () => {
@@ -38,15 +39,16 @@ describe("SMX sprite mapping", () => {
     });
   });
 
-  it("repeats the Single mapping for every 5-track group, covering Full and Dual", () => {
-    expect(getNoteHeadSprite(7, "4th")).toEqual({
-      region: { x: 128, y: 0, width: 128, height: 128 },
-      rotationDegrees: 0,
-    });
-    expect(getNoteHeadSprite(5, "4th")).toEqual({
-      region: { x: 0, y: 0, width: 128, height: 128 },
-      rotationDegrees: -90,
-    });
+  it("repeats the five panels for each stage in Full", () => {
+    const panels = Array.from({ length: 10 }, (_, lane) => getPanel(lane, 10));
+
+    expect(panels).toEqual([0, 1, 2, 3, 4, 0, 1, 2, 3, 4]);
+  });
+
+  it("uses only left, center and right panels in Dual", () => {
+    const panels = Array.from({ length: 6 }, (_, lane) => getPanel(lane, 6));
+
+    expect(panels).toEqual([0, 2, 4, 0, 2, 4]);
   });
 
   it("maps the mine icon to column 3, row 0", () => {

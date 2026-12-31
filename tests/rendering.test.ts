@@ -32,17 +32,35 @@ describe("chart rendering math", () => {
     ).toBe(true);
   });
 
-  it("centers lanes that are one arrow wide", () => {
-    const geometry = getLaneGeometry(1000, 600, 5);
+  it("centers the field and narrows only the center lane", () => {
+    const { lanes, noteSize, fieldWidth } = getLaneGeometry(1000, 600, 5);
 
-    expect(geometry.laneWidth).toBe(112);
-    expect(geometry.left).toBe(220);
-    expect(laneCenterX(geometry, 2)).toBe(500);
+    expect(noteSize).toBe(112);
+    expect(lanes.map((lane) => Math.round(lane.width * 10) / 10)).toEqual([
+      112, 112, 78.4, 112, 112,
+    ]);
+    expect(lanes[0].left).toBeCloseTo((1000 - fieldWidth) / 2);
+    expect(
+      laneCenterX({ lanes, noteSize, fieldWidth }, 2),
+    ).toBeCloseTo(500);
   });
 
-  it("grows lanes with height and shrinks them to fit", () => {
-    expect(getLaneGeometry(1600, 1000, 5).laneWidth).toBe(160);
-    expect(getLaneGeometry(500, 600, 10).laneWidth).toBeCloseTo(48);
+  it("narrows both center lanes in Full and Dual", () => {
+    const narrowLanes = (tracks: number) => {
+      const { lanes, noteSize } = getLaneGeometry(2000, 600, tracks);
+
+      return lanes.flatMap((lane, index) =>
+        lane.width < noteSize ? [index] : [],
+      );
+    };
+
+    expect(narrowLanes(10)).toEqual([2, 7]);
+    expect(narrowLanes(6)).toEqual([1, 4]);
+  });
+
+  it("grows arrows with height and shrinks them to fit", () => {
+    expect(getLaneGeometry(1600, 1000, 5).noteSize).toBe(160);
+    expect(getLaneGeometry(500, 600, 10).fieldWidth).toBeCloseTo(480);
   });
 
   it("keeps beat spacing in proportion to the arrows", () => {
