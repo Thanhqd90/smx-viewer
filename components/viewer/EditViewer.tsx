@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
 import ChartCanvas from "@/components/viewer/ChartCanvas";
+import PlaytestPanel from "@/components/viewer/PlaytestPanel";
 import {
   AssistTickPlayer,
   deriveAssistEvents,
@@ -46,6 +47,20 @@ import {
   PLAYBACK_RATES,
   parseStoredPlaybackRate,
 } from "@/lib/smx/preferences";
+import { PlaytestSession, type PlaytestSnapshot } from "@/lib/smx/playtest";
+import {
+  assignKey,
+  formatKeyCode,
+  getDefaultKeys,
+  getKeysForMode,
+  isMappableKey,
+  parseStoredKeyMaps,
+  type KeyMaps,
+} from "@/lib/smx/playtestKeys";
+import {
+  NOTE_FIELD_WIDTH_RATIO,
+  SINGLE_FIELD_WIDTH_RATIO,
+} from "@/lib/smx/rendering";
 import { renderStepchartImage } from "@/lib/smx/renderStepchartImage";
 import { secondsToBeat } from "@/lib/smx/timing";
 import type { PlayableSMXChart } from "@/lib/smx/types";
@@ -109,6 +124,11 @@ export default function EditViewer({ displayId }: EditViewerProps) {
   const [viewerOffsetMs, setViewerOffsetMs] = useState(
     DEFAULT_VIEWER_OFFSET_MS,
   );
+  // Playtest mode is on whenever there is a snapshot to show.
+  const [playtest, setPlaytest] = useState<PlaytestSnapshot | null>(null);
+  const [keyMaps, setKeyMaps] = useState<KeyMaps>({});
+  const [mappingLane, setMappingLane] = useState<number | null>(null);
+  const [inputOffsetMs, setInputOffsetMs] = useState(DEFAULT_VIEWER_OFFSET_MS);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -121,6 +141,8 @@ export default function EditViewer({ displayId }: EditViewerProps) {
   const assistTickVolumeRef = useRef(DEFAULT_ASSIST_TICK_VOLUME);
   const assistTickPlayerRef = useRef<AssistTickPlayer | null>(null);
   const viewerOffsetMsRef = useRef(DEFAULT_VIEWER_OFFSET_MS);
+  const playtestRef = useRef<PlaytestSession | null>(null);
+  const inputOffsetMsRef = useRef(DEFAULT_VIEWER_OFFSET_MS);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -190,6 +212,14 @@ export default function EditViewer({ displayId }: EditViewerProps) {
             localStorage.getItem("smx-viewer.syncOffsetMs"),
           ),
         );
+        setInputOffsetMs(
+          parseStoredViewerOffsetMs(
+            localStorage.getItem("smx-viewer.inputOffsetMs"),
+          ),
+        );
+        setKeyMaps(
+          parseStoredKeyMaps(localStorage.getItem("smx-viewer.playtestKeys")),
+        );
       } catch {
         setVolume(DEFAULT_VOLUME);
         setMuted(false);
@@ -198,6 +228,8 @@ export default function EditViewer({ displayId }: EditViewerProps) {
         setAssistTickEnabled(false);
         setAssistTickVolume(DEFAULT_ASSIST_TICK_VOLUME);
         setViewerOffsetMs(DEFAULT_VIEWER_OFFSET_MS);
+        setInputOffsetMs(DEFAULT_VIEWER_OFFSET_MS);
+        setKeyMaps({});
       } finally {
         setPreferencesLoaded(true);
       }
@@ -220,12 +252,16 @@ export default function EditViewer({ displayId }: EditViewerProps) {
         String(assistTickVolume),
       );
       localStorage.setItem("smx-viewer.syncOffsetMs", String(viewerOffsetMs));
+      localStorage.setItem("smx-viewer.inputOffsetMs", String(inputOffsetMs));
+      localStorage.setItem("smx-viewer.playtestKeys", JSON.stringify(keyMaps));
     } catch {
       // Browser storage can be unavailable; in-memory preferences still work.
     }
   }, [
     assistTickEnabled,
     assistTickVolume,
+    inputOffsetMs,
+    keyMaps,
     muted,
     playbackRate,
     preferencesLoaded,
@@ -244,6 +280,18 @@ export default function EditViewer({ displayId }: EditViewerProps) {
     viewerOffsetMsRef.current = viewerOffsetMs;
   }, [viewerOffsetMs]);
 
+  useEffect(() => {
+    inputOffsetMsRef.current = inputOffsetMs;
+  }, [inputOffsetMs]);
+
+  const publishPlaytest = useCallback(() => {
+    const snapshot = playtestRef.current?.takeSnapshot();
+
+    if (snapshot) {
+      setPlaytest(snapshot);
+    }
+  }, []);
+
   const loopRange = useMemo(
     () => (chart ? getLoopRange(loop, chart.timing, duration) : null),
     [chart, duration, loop],
@@ -251,6 +299,7 @@ export default function EditViewer({ displayId }: EditViewerProps) {
 
   useEffect(() => {
     loopRangeRef.current = loopRange;
+    playtestRef.current?.setRange(loopRange);
   }, [loopRange]);
 
   useEffect(() => {
@@ -288,6 +337,7 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       assistTickPlayerRef.current?.stop();
       assistScheduledUntilRef.current =
         range.start - LATE_TICK_TOLERANCE_SECONDS;
+      playtestRef.current?.startNextPass();
     };
 
     const updateFromAudio = () => {
@@ -321,6 +371,14 @@ export default function EditViewer({ displayId }: EditViewerProps) {
         }
 
         assistScheduledUntilRef.current = Math.max(scheduleUntil, lookahead);
+      }
+
+      if (playtestRef.current && !audio.seeking) {
+        playtestRef.current.advance(
+          time - (inputOffsetMsRef.current / 1000) * audio.playbackRate,
+          audio.playbackRate,
+        );
+        publishPlaytest();
       }
 
       previousAudioTimeRef.current = time;
@@ -367,9 +425,13 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       // A loop that runs to the end of the song finishes before it can wrap.
       if (range && audio.currentTime >= range.end - 0.1) {
         audio.currentTime = range.start;
+        playtestRef.current?.startNextPass();
         void audio.play().catch(handlePause);
         return;
       }
+
+      playtestRef.current?.finish();
+      publishPlaytest();
 
       handlePause();
     };
@@ -413,7 +475,7 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       audio.removeEventListener("timeupdate", updateFromMedia);
       audio.pause();
     };
-  }, [chart]);
+  }, [chart, publishPlaytest]);
 
   useEffect(() => {
     return () => closeAssistTickPlayer(assistTickPlayerRef);
@@ -505,6 +567,8 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       previousAudioTimeRef.current = nextTime;
       assistTickPlayerRef.current?.stop();
       assistScheduledUntilRef.current = nextTime;
+      playtestRef.current?.reset(nextTime);
+      publishPlaytest();
       setCurrentTime(audio.currentTime);
       setCurrentBeat(
         secondsToBeat(
@@ -513,7 +577,7 @@ export default function EditViewer({ displayId }: EditViewerProps) {
         ),
       );
     },
-    [chart, viewerOffsetMs],
+    [chart, publishPlaytest, viewerOffsetMs],
   );
 
   const handleSetLoopPoint = useCallback(
@@ -605,6 +669,138 @@ export default function EditViewer({ displayId }: EditViewerProps) {
       nextVolume,
     );
   };
+
+  const handlePlaytestToggle = () => {
+    setMappingLane(null);
+
+    if (playtest || !chart) {
+      playtestRef.current = null;
+      setPlaytest(null);
+      return;
+    }
+
+    const session = new PlaytestSession(
+      chart.notes,
+      chart.timing,
+      audioRef.current?.currentTime ?? 0,
+    );
+
+    session.setRange(loopRange);
+    playtestRef.current = session;
+    setPlaytest(session.getSnapshot());
+  };
+
+  const playtestEnabled = playtest !== null;
+  const playtestKeys = useMemo(
+    () => (chart ? getKeysForMode(keyMaps, chart.mode, chart.tracks) : []),
+    [chart, keyMaps],
+  );
+
+  // Runs in the capture phase so lane keys win over the player shortcuts.
+  useEffect(() => {
+    if (!playtestEnabled || !chart) {
+      return;
+    }
+
+    const handleLaneKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+
+      const claimKey = () => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
+
+      if (mappingLane !== null) {
+        claimKey();
+
+        if (event.repeat) {
+          return;
+        }
+
+        if (event.code === "Escape") {
+          setMappingLane(null);
+        } else if (isMappableKey(event.code)) {
+          setKeyMaps((current) => ({
+            ...current,
+            [chart.mode]: assignKey(
+              getKeysForMode(current, chart.mode, chart.tracks),
+              mappingLane,
+              event.code,
+            ),
+          }));
+          setMappingLane(null);
+        }
+
+        return;
+      }
+
+      const lane = playtestKeys.indexOf(event.code);
+      const session = playtestRef.current;
+      const audio = audioRef.current;
+
+      // Keys that operate a control still do so when it was reached by tabbing.
+      const isControlKey =
+        event.target instanceof HTMLElement &&
+        event.target.matches("a, button, input, select, summary") &&
+        /^(Space|Enter|Arrow)/.test(event.code);
+
+      if (lane === -1 || !session || !audio || isControlKey) {
+        return;
+      }
+
+      claimKey();
+
+      if (event.repeat) {
+        return;
+      }
+
+      if (audio.paused || audio.seeking) {
+        session.setHeld(lane, true);
+      } else {
+        const rate = audio.playbackRate;
+        // The event can wait behind a frame of drawing; judge when it happened.
+        const queuedMs = Math.min(
+          Math.max(performance.now() - event.timeStamp, 0),
+          100,
+        );
+
+        session.press(
+          lane,
+          audio.currentTime -
+            ((queuedMs + inputOffsetMsRef.current) / 1000) * rate,
+          rate,
+        );
+      }
+
+      publishPlaytest();
+    };
+
+    const handleLaneKeyUp = (event: KeyboardEvent) => {
+      const lane = playtestKeys.indexOf(event.code);
+
+      if (lane !== -1) {
+        playtestRef.current?.setHeld(lane, false);
+        publishPlaytest();
+      }
+    };
+
+    const releaseLanes = () => {
+      playtestRef.current?.releaseAll();
+      publishPlaytest();
+    };
+
+    window.addEventListener("keydown", handleLaneKeyDown, true);
+    window.addEventListener("keyup", handleLaneKeyUp, true);
+    window.addEventListener("blur", releaseLanes);
+
+    return () => {
+      window.removeEventListener("keydown", handleLaneKeyDown, true);
+      window.removeEventListener("keyup", handleLaneKeyUp, true);
+      window.removeEventListener("blur", releaseLanes);
+    };
+  }, [chart, mappingLane, playtestEnabled, playtestKeys, publishPlaytest]);
 
   // Clicking a control leaves it focused, which would swallow the player
   // shortcuts. Release focus after pointer use only, so tabbing still works.
@@ -950,6 +1146,13 @@ export default function EditViewer({ displayId }: EditViewerProps) {
           <button type="button" onClick={handleAssistTickToggle}>
             Assist Tick: {assistTickEnabled ? "On" : "Off"}
           </button>
+          <button
+            type="button"
+            onClick={handlePlaytestToggle}
+            aria-pressed={playtestEnabled}
+          >
+            Playtest: {playtestEnabled ? "On" : "Off"}
+          </button>
         </div>
         <details className="advanced-settings">
           <summary>Settings</summary>
@@ -1002,6 +1205,46 @@ export default function EditViewer({ displayId }: EditViewerProps) {
             </div>
           </div>
         </details>
+        {playtest && (
+          <>
+            <PlaytestPanel
+              snapshot={playtest}
+              isMapping={mappingLane !== null}
+              inputOffsetMs={inputOffsetMs}
+              onInputOffsetChange={(offsetMs) =>
+                setInputOffsetMs(clampViewerOffsetMs(offsetMs))
+              }
+              onResetKeys={() => {
+                setMappingLane(null);
+                setKeyMaps((current) => ({
+                  ...current,
+                  [chart.mode]: getDefaultKeys(chart.tracks),
+                }));
+              }}
+            />
+            <div
+              className="playtest-lanes"
+              style={{
+                gridTemplateColumns: `repeat(${chart.tracks}, minmax(0, 1fr))`,
+                width: `${(chart.mode === "single" ? SINGLE_FIELD_WIDTH_RATIO : NOTE_FIELD_WIDTH_RATIO) * 100}%`,
+              }}
+            >
+              {playtestKeys.map((code, lane) => (
+                <button
+                  key={lane}
+                  type="button"
+                  aria-label={`Lane ${lane + 1} key: ${formatKeyCode(code)}. Change key`}
+                  aria-pressed={mappingLane === lane}
+                  onClick={() =>
+                    setMappingLane(mappingLane === lane ? null : lane)
+                  }
+                >
+                  {mappingLane === lane ? "…" : formatKeyCode(code)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <audio ref={audioRef} src={chart.audioUrl} preload="auto" />
         <ChartCanvas
           chart={chart}
@@ -1009,6 +1252,7 @@ export default function EditViewer({ displayId }: EditViewerProps) {
           pixelsPerBeat={scrollSpeed}
           loopStartBeat={loop.startBeat}
           loopEndBeat={loop.endBeat}
+          playtest={playtest}
         />
       </section>
     </main>

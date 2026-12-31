@@ -19,7 +19,8 @@ The user should be able to:
 - adjust viewer perspective
 - apply global sync calibration
 
-This is a viewer, not a simulator or editor.
+This is a viewer, not a simulator or editor. The optional playtest mode checks
+rhythm and sync from the keyboard; it does not reproduce official SMX scoring.
 
 ## MVP support
 

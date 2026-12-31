@@ -24,6 +24,7 @@ import {
   getRollBodyRegion,
   SMX_ARROW_SHEET,
 } from "@/lib/smx/sprites";
+import type { PlaytestSnapshot } from "@/lib/smx/playtest";
 import type { PlayableSMXChart } from "@/lib/smx/types";
 
 interface ChartCanvasProps {
@@ -32,9 +33,11 @@ interface ChartCanvasProps {
   pixelsPerBeat: number;
   loopStartBeat: number | null;
   loopEndBeat: number | null;
+  playtest: PlaytestSnapshot | null;
 }
 
 const RECEPTOR_Y = 88;
+const FEEDBACK_DURATION_MS = 700;
 
 export default function ChartCanvas({
   chart,
@@ -42,6 +45,7 @@ export default function ChartCanvas({
   pixelsPerBeat,
   loopStartBeat,
   loopEndBeat,
+  playtest,
 }: ChartCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [spriteSheet, setSpriteSheet] = useState<HTMLImageElement | null>(null);
@@ -94,6 +98,11 @@ export default function ChartCanvas({
         context.fillStyle = lane % 2 === 0 ? "#17212b" : "#1d2934";
         context.fillRect(laneLeft, 0, laneWidth, height);
 
+        if (playtest?.heldLanes.has(lane)) {
+          context.fillStyle = "rgba(244, 201, 93, 0.22)";
+          context.fillRect(laneLeft, 0, laneWidth, height);
+        }
+
         context.strokeStyle = "#344554";
         context.lineWidth = 1;
         context.beginPath();
@@ -138,7 +147,20 @@ export default function ChartCanvas({
         context.fillText(label, 8, y - 4);
       }
 
-      for (const note of chart.notes) {
+      for (const [noteIndex, note] of chart.notes.entries()) {
+        const isHit = playtest?.hitNotes.has(noteIndex) ?? false;
+        const isHeldBody = isHit && note.type === "hold";
+
+        // Hit notes disappear, but a hold stays at the receptor until it ends.
+        if (
+          isHit &&
+          (!isHeldBody ||
+            note.endBeat === undefined ||
+            note.endBeat <= currentBeat)
+        ) {
+          continue;
+        }
+
         if (
           note.type !== "tap" &&
           note.type !== "hold" &&
@@ -161,7 +183,7 @@ export default function ChartCanvas({
         const quantization = getBeatQuantization(note.beat);
         const noteColor = QUANTIZATION_COLORS[quantization];
         const startY = beatToY(
-          note.beat,
+          isHeldBody ? Math.max(note.beat, currentBeat) : note.beat,
           currentBeat,
           RECEPTOR_Y,
           pixelsPerBeat,
@@ -330,6 +352,26 @@ export default function ChartCanvas({
           );
         }
       }
+
+      if (playtest) {
+        const now = performance.now();
+
+        context.font = "bold 13px sans-serif";
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+
+        for (const [lane, feedback] of playtest.feedback) {
+          if (now - feedback.atMs < FEEDBACK_DURATION_MS) {
+            context.fillStyle = feedback.kind === "hit" ? "#b7f0cf" : "#ff9d9d";
+            context.fillText(
+              feedback.text,
+              laneCenterX(laneGeometry, lane),
+              18,
+              laneWidth - 4,
+            );
+          }
+        }
+      }
     };
 
     draw();
@@ -344,6 +386,7 @@ export default function ChartCanvas({
     loopEndBeat,
     loopStartBeat,
     pixelsPerBeat,
+    playtest,
     spriteSheet,
   ]);
 

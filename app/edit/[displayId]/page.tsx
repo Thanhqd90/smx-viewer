@@ -9,5 +9,5 @@ interface EditPageProps {
 export default async function EditPage({ params }: EditPageProps) {
   const { displayId } = await params;
 
-  return <EditViewer displayId={displayId} />;
+  return <EditViewer key={displayId} displayId={displayId} />;
 }
