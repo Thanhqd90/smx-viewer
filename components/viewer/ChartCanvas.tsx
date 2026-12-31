@@ -89,6 +89,8 @@ export default function ChartCanvas({
 
       const laneGeometry = getLaneGeometry(width, chart.tracks, chart.mode);
       const laneWidth = laneGeometry.laneWidth;
+      // Arrows grow with a taller playfield; the regular size stays at 112.
+      const maxNoteSize = Math.max(112, height * 0.16);
       const noteScale = chart.mode === "single" ? SINGLE_NOTE_SCALE : 0.94;
 
       for (let lane = 0; lane < chart.tracks; lane += 1) {
@@ -179,7 +181,7 @@ export default function ChartCanvas({
         }
 
         const centerX = laneCenterX(laneGeometry, note.lane);
-        const noteSize = Math.min(laneWidth * noteScale, 112);
+        const noteSize = Math.min(laneWidth * noteScale, maxNoteSize);
         const quantization = getBeatQuantization(note.beat);
         const noteColor = QUANTIZATION_COLORS[quantization];
         const startY = beatToY(

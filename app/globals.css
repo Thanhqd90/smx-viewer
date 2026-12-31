@@ -673,6 +673,53 @@ body {
   width: 100%;
 }
 
+/* Fills the browser window. Side padding keeps the lanes from spreading too
+   far apart on wide screens. */
+.chart-panel.is-expanded {
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  margin: 0;
+  overflow-y: auto;
+  padding: 12px max(12px, calc((100vw - 150vh) / 2)) 0;
+  position: fixed;
+  z-index: 50;
+}
+
+.is-expanded > .preference-controls,
+.is-expanded > .advanced-settings,
+.is-expanded .viewer-extra,
+.is-expanded .keyboard-shortcuts-hint,
+.is-expanded .playtest-options,
+.is-expanded .playtest-hint:not(.is-mapping) {
+  display: none;
+}
+
+.is-expanded .viewer-controls,
+.is-expanded .timeline-control,
+.is-expanded .loop-controls {
+  margin-bottom: 8px;
+}
+
+.is-expanded .playtest-panel {
+  padding: 8px 0;
+}
+
+.is-expanded .playtest-results {
+  margin: 0;
+}
+
+.is-expanded .playtest-lanes {
+  flex-shrink: 0;
+}
+
+.chart-panel.is-expanded .chart-canvas {
+  flex: 1 0 0;
+  height: 0;
+  min-height: 240px;
+}
+
 .edit-state {
   display: grid;
   align-content: center;

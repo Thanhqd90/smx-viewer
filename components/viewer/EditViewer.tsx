@@ -137,6 +137,7 @@ export default function EditViewer({
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const pendingStartTimeRef = useRef(startTime);
   const panelRef = useRef<HTMLElement>(null);
@@ -631,6 +632,28 @@ export default function EditViewer({
     }
   };
 
+  useEffect(() => {
+    if (!isExpanded) {
+      return;
+    }
+
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsExpanded(false);
+      }
+    };
+
+    root.style.overflow = "hidden";
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      root.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [isExpanded]);
+
   const handleCopyLink = async () => {
     if (!chart) {
       return;
@@ -904,7 +927,7 @@ export default function EditViewer({
       const isSliderShortcut =
         target instanceof HTMLInputElement &&
         target.type === "range" &&
-        [" ", "m", "a", "b", "c"].includes(event.key.toLowerCase());
+        [" ", "m", "a", "b", "c", "f"].includes(event.key.toLowerCase());
 
       if (
         !audio ||
@@ -980,6 +1003,12 @@ export default function EditViewer({
           break;
         }
 
+        case "f":
+        case "F": {
+          setIsExpanded((current) => !current);
+          break;
+        }
+
         case "a":
         case "A": {
           handleSetLoopPoint("start");
@@ -1038,7 +1067,7 @@ export default function EditViewer({
 
   return (
     <main className="viewer-page">
-      <header className="viewer-header">
+      <header className="viewer-header" inert={isExpanded}>
         <div>
           <Link className="viewer-home-link" href="/">
             ← Home
@@ -1069,7 +1098,7 @@ export default function EditViewer({
       </header>
       <section
         ref={panelRef}
-        className="chart-panel"
+        className={isExpanded ? "chart-panel is-expanded" : "chart-panel"}
         aria-label="Chart player"
       >
         <div className="viewer-controls">
@@ -1084,11 +1113,23 @@ export default function EditViewer({
           <span className="measure-beat-counter" aria-live="polite">
             Measure {measureBeat.measure} · Beat {measureBeat.beatInMeasure}
           </span>
-          <button type="button" onClick={handleCopyLink}>
+          <button
+            type="button"
+            onClick={() => setIsExpanded(!isExpanded)}
+            aria-pressed={isExpanded}
+          >
+            {isExpanded ? "Exit (Esc)" : "Expand"}
+          </button>
+          <button
+            type="button"
+            className="viewer-extra"
+            onClick={handleCopyLink}
+          >
             {linkCopied ? "Link copied" : "Copy link at this time"}
           </button>
           <button
             type="button"
+            className="viewer-extra"
             onClick={handleDownloadImage}
             disabled={isGeneratingImage}
           >
@@ -1149,7 +1190,8 @@ export default function EditViewer({
         </div>
         <p className="keyboard-shortcuts-hint">
           Space play/pause · ←/→ seek (Shift = 5s) · ↑/↓ scroll speed ·
-          Home/End · M mute · A/B set loop · C clear loop
+          Home/End · M mute · A/B set loop · C clear loop ·
+          F expand
         </p>
         <div className="preference-controls">
           <label>

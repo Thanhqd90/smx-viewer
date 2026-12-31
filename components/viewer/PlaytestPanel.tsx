@@ -78,7 +78,10 @@ export default function PlaytestPanel({
           Reset keys
         </button>
       </div>
-      <p className="playtest-hint" role="status">
+      <p
+        className={isMapping ? "playtest-hint is-mapping" : "playtest-hint"}
+        role="status"
+      >
         {isMapping
           ? "Press a key for the highlighted lane, or Esc to cancel."
           : "Click a lane's key to change it. If your average timing is late, raise the input offset by that much. Timing is approximate, not official SMX judging. Rolls, lifts, mine pits and hold releases aren't judged."}
